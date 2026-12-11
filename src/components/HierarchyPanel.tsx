@@ -213,24 +213,40 @@ export const HierarchyPanel: React.FC<HierarchyPanelProps> = ({
         <button
           type="button"
           onClick={() => setActiveTab('brands')}
-          className={`flex-1 py-1.5 px-3 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+          className={`relative flex-1 py-1.5 px-3 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
             activeTab === 'brands'
-              ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs border border-slate-200 dark:border-slate-700'
+              ? 'text-slate-900 dark:text-slate-100'
               : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
           }`}
         >
-          Merek &amp; Model ({brandHierarchy.length})
+          {activeTab === 'brands' && (
+            <motion.span
+              layoutId="hierarchy-tab-bg"
+              transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+              className="absolute inset-0 bg-white dark:bg-slate-800 rounded-md shadow-xs border border-slate-200 dark:border-slate-700"
+            />
+          )}
+          <span className="relative z-10">Merek &amp; Model ({brandHierarchy.length})</span>
         </button>
         <button
           type="button"
           onClick={() => setActiveTab('regions')}
-          className={`flex-1 py-1.5 px-3 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+          className={`relative flex-1 py-1.5 px-3 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
             activeTab === 'regions'
-              ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs border border-slate-200 dark:border-slate-700'
+              ? 'text-slate-900 dark:text-slate-100'
               : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
           }`}
         >
-          {selectedProvinceId ? `Daftar Kota (${regionRanking.length})` : `Top Provinsi (${regionRanking.length})`}
+          {activeTab === 'regions' && (
+            <motion.span
+              layoutId="hierarchy-tab-bg"
+              transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+              className="absolute inset-0 bg-white dark:bg-slate-800 rounded-md shadow-xs border border-slate-200 dark:border-slate-700"
+            />
+          )}
+          <span className="relative z-10">
+            {selectedProvinceId ? `Daftar Kota (${regionRanking.length})` : `Top Provinsi (${regionRanking.length})`}
+          </span>
         </button>
       </div>
 

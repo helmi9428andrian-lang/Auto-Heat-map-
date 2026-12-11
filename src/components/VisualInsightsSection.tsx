@@ -1,11 +1,14 @@
 import React, { useMemo, useState } from 'react';
 import { motion } from 'motion/react';
-import { ArrowUpRight, ArrowDownRight } from 'lucide-react';
+import { ArrowDownRight, ArrowUpRight } from 'lucide-react';
 import { CATEGORY_COLORS, PRICE_TIERS, formatPriceJuta } from '../data/automotiveCatalog';
 import { INDONESIA_PROVINCES } from '../data/indonesiaRegions';
 import { formatRevenueTriliun, formatUnits } from '../data/salesDataGenerator';
 import { CarCategory, PriceTier, PriceTierFilter, QuarterFilter, SalesRecord } from '../types/sales';
 import { InteractivePieChart, PieSliceItem } from './InteractivePieChart';
+import { BrandStackedBarChart } from './BrandStackedBarChart';
+import { IslandPolarChart, IslandPolarItem } from './IslandPolarChart';
+import { ModelScatterBubbleChart } from './ModelScatterBubbleChart';
 
 interface VisualInsightsSectionProps {
   records: SalesRecord[];
@@ -13,32 +16,27 @@ interface VisualInsightsSectionProps {
   priceBreakdownRecords: SalesRecord[];
   activeQuarter: QuarterFilter;
   selectedBrand: string | 'ALL';
+  selectedModelId: string | 'ALL';
   selectedPriceTier: PriceTierFilter;
   selectedProvinceId: string | null;
   onSelectQuarter: (q: QuarterFilter) => void;
   onSelectBrand: (brand: string | 'ALL') => void;
+  onSelectModel: (modelId: string | 'ALL', brandHint?: string) => void;
   onSelectPriceTier: (tier: PriceTierFilter) => void;
   onSelectProvince: (provinceId: string) => void;
 }
 
+type QuarterMetricMode = 'units' | 'revenue' | 'price';
+
 const QUARTERS: Array<'Q1' | 'Q2' | 'Q3' | 'Q4'> = ['Q1', 'Q2', 'Q3', 'Q4'];
 
-const BRAND_PIE_PALETTE = [
-  '#1D4ED8',
-  '#0284C7',
-  '#059669',
-  '#D97706',
-  '#EA580C',
-  '#64748B',
-];
-
-const ISLAND_PIE_PALETTE = [
-  '#1E40AF',
+const ISLAND_POLAR_PALETTE = [
+  '#2563EB',
   '#0D9488',
   '#D97706',
   '#0284C7',
   '#E11D48',
-  '#4F46E5',
+  '#6366F1',
 ];
 
 function buildSmoothCurvePath(points: Array<{ x: number; y: number }>): string {
@@ -61,63 +59,19 @@ export const VisualInsightsSection: React.FC<VisualInsightsSectionProps> = ({
   priceBreakdownRecords,
   activeQuarter,
   selectedBrand,
+  selectedModelId,
   selectedPriceTier,
   selectedProvinceId,
   onSelectQuarter,
   onSelectBrand,
+  onSelectModel,
   onSelectPriceTier,
   onSelectProvince,
 }) => {
   const [hoveredQuarter, setHoveredQuarter] = useState<'Q1' | 'Q2' | 'Q3' | 'Q4' | null>(null);
+  const [quarterMetric, setQuarterMetric] = useState<QuarterMetricMode>('units');
 
-  // 1. Brand Market Share Pie Data
-  const brandPieItems: PieSliceItem[] = useMemo(() => {
-    const map = new Map<string, { units: number; revenueMiliar: number; yoyWeighted: number }>();
-    for (const r of brandBreakdownRecords) {
-      const cur = map.get(r.brand) ?? { units: 0, revenueMiliar: 0, yoyWeighted: 0 };
-      cur.units += r.units;
-      cur.revenueMiliar += r.revenueMiliar;
-      cur.yoyWeighted += r.yoyGrowth * r.units;
-      map.set(r.brand, cur);
-    }
-
-    const sorted = Array.from(map.entries())
-      .map(([brand, stats]) => ({
-        brand,
-        units: stats.units,
-        avgPriceJuta: stats.units > 0 ? (stats.revenueMiliar * 1000) / stats.units : 0,
-        yoy: stats.units > 0 ? stats.yoyWeighted / stats.units : 0,
-      }))
-      .sort((a, b) => b.units - a.units);
-
-    const topBrands = sorted.slice(0, 5);
-    const otherBrands = sorted.slice(5);
-
-    const items: PieSliceItem[] = topBrands.map((b, idx) => ({
-      id: b.brand,
-      label: b.brand,
-      value: b.units,
-      color: BRAND_PIE_PALETTE[idx % BRAND_PIE_PALETTE.length],
-      sublabel: `Ø ${formatPriceJuta(b.avgPriceJuta)} · ${b.yoy >= 0 ? '+' : ''}${b.yoy.toFixed(1)}% YoY`,
-    }));
-
-    if (otherBrands.length > 0) {
-      const otherUnits = otherBrands.reduce((s, b) => s + b.units, 0);
-      if (otherUnits > 0) {
-        items.push({
-          id: '__OTHER_BRANDS__',
-          label: 'Lainnya',
-          value: otherUnits,
-          color: BRAND_PIE_PALETTE[5],
-          sublabel: `${otherBrands.length} merek lain`,
-        });
-      }
-    }
-
-    return items;
-  }, [brandBreakdownRecords]);
-
-  // 2. Price Tier (Indikator Harga OTR) Pie Data
+  // 1. Price Tier (Indikator Harga OTR) Pie Data
   const pricePieItems: PieSliceItem[] = useMemo(() => {
     const stats = new Map<PriceTier, { units: number; revenueMiliar: number; yoyWeighted: number }>();
     for (const tier of PRICE_TIERS) {
@@ -149,7 +103,7 @@ export const VisualInsightsSection: React.FC<VisualInsightsSectionProps> = ({
     });
   }, [priceBreakdownRecords]);
 
-  // 3. Quarterly Combo Area + Column Data (including Average OTR Price per Quarter)
+  // 2. Quarterly Combo Area + Column Data
   const quarterlyStats = useMemo(() => {
     const map: Record<
       'Q1' | 'Q2' | 'Q3' | 'Q4',
@@ -168,12 +122,7 @@ export const VisualInsightsSection: React.FC<VisualInsightsSectionProps> = ({
       q.yoyWeighted += r.yoyGrowth * r.units;
     }
 
-    const maxTotal = Math.max(
-      ...QUARTERS.map((q) => map[q].MPV + map[q].SUV + map[q].Sedan),
-      1
-    );
-
-    return QUARTERS.map((q) => {
+    const baseRows = QUARTERS.map((q) => {
       const row = map[q];
       const total = row.MPV + row.SUV + row.Sedan;
       return {
@@ -185,10 +134,25 @@ export const VisualInsightsSection: React.FC<VisualInsightsSectionProps> = ({
         revenueMiliar: row.revenueMiliar,
         avgPriceJuta: total > 0 ? (row.revenueMiliar * 1000) / total : 0,
         yoy: total > 0 ? row.yoyWeighted / total : 0,
-        ratio: total / maxTotal,
       };
     });
-  }, [records]);
+
+    const maxUnits = Math.max(...baseRows.map((r) => r.total), 1);
+    const maxRev = Math.max(...baseRows.map((r) => r.revenueMiliar), 1);
+    const maxPrice = Math.max(...baseRows.map((r) => r.avgPriceJuta), 1);
+    const minPrice = Math.min(...baseRows.filter((r) => r.avgPriceJuta > 0).map((r) => r.avgPriceJuta), maxPrice);
+
+    return baseRows.map((r) => {
+      let ratio = r.total / maxUnits;
+      if (quarterMetric === 'revenue') {
+        ratio = r.revenueMiliar / maxRev;
+      } else if (quarterMetric === 'price') {
+        const span = Math.max(maxPrice - minPrice * 0.88, 1);
+        ratio = r.avgPriceJuta > 0 ? Math.max((r.avgPriceJuta - minPrice * 0.88) / span, 0.12) : 0;
+      }
+      return { ...r, ratio };
+    });
+  }, [records, quarterMetric]);
 
   const focusedQuarterObj = useMemo(() => {
     if (hoveredQuarter) {
@@ -201,11 +165,18 @@ export const VisualInsightsSection: React.FC<VisualInsightsSectionProps> = ({
   }, [quarterlyStats, hoveredQuarter, activeQuarter]);
 
   const q1ToQ4Growth = useMemo(() => {
-    const q1 = quarterlyStats[0]?.total ?? 0;
-    const q4 = quarterlyStats[3]?.total ?? 0;
+    const getVal = (idx: number) => {
+      const item = quarterlyStats[idx];
+      if (!item) return 0;
+      if (quarterMetric === 'revenue') return item.revenueMiliar;
+      if (quarterMetric === 'price') return item.avgPriceJuta;
+      return item.total;
+    };
+    const q1 = getVal(0);
+    const q4 = getVal(3);
     if (q1 <= 0) return 0;
     return ((q4 - q1) / q1) * 100;
-  }, [quarterlyStats]);
+  }, [quarterlyStats, quarterMetric]);
 
   // SVG Coordinate geometry for Quarterly Combo Chart
   const chartW = 420;
@@ -231,8 +202,8 @@ export const VisualInsightsSection: React.FC<VisualInsightsSectionProps> = ({
       ? `${linePath} L ${curvePoints[curvePoints.length - 1].x} ${padTop + plotH} L ${curvePoints[0].x} ${padTop + plotH} Z`
       : '';
 
-  // 4. Island Corridor Breakdown Pie Data (with regional average price)
-  const { islandPieItems, islandTopProvinceMap, activeIslandName } = useMemo(() => {
+  // 3. Island Corridor Polar Rose Data
+  const { islandPolarItems, activeIslandName } = useMemo(() => {
     const provinceMetaMap = new Map(INDONESIA_PROVINCES.map((p) => [p.id, p]));
     const totals = new Map<
       string,
@@ -274,409 +245,477 @@ export const VisualInsightsSection: React.FC<VisualInsightsSectionProps> = ({
     }
 
     const sorted = Array.from(totals.values()).sort((a, b) => b.units - a.units);
-    const topProvMap = new Map<string, string>();
-    const items: PieSliceItem[] = sorted.map((item, idx) => {
-      topProvMap.set(item.name, item.topProvinceId);
-      const avgPrice = item.units > 0 ? (item.revenueMiliar * 1000) / item.units : 0;
-      return {
-        id: item.name,
-        label: item.name,
-        value: item.units,
-        color: ISLAND_PIE_PALETTE[idx % ISLAND_PIE_PALETTE.length],
-        sublabel: `${item.topProvinceName} · Ø ${formatPriceJuta(avgPrice)}`,
-      };
-    });
+    const items: IslandPolarItem[] = sorted.map((item, idx) => ({
+      name: item.name,
+      units: item.units,
+      revenueMiliar: item.revenueMiliar,
+      avgPriceJuta: item.units > 0 ? (item.revenueMiliar * 1000) / item.units : 0,
+      topProvinceId: item.topProvinceId,
+      topProvinceName: item.topProvinceName,
+      color: ISLAND_POLAR_PALETTE[idx % ISLAND_POLAR_PALETTE.length],
+    }));
 
     const selectedIsland = selectedProvinceId
       ? provinceMetaMap.get(selectedProvinceId)?.islandGroup ?? null
       : null;
 
     return {
-      islandPieItems: items,
-      islandTopProvinceMap: topProvMap,
+      islandPolarItems: items,
       activeIslandName: selectedIsland,
     };
   }, [records, selectedProvinceId]);
 
+  const cardMotionProps = (delay: number) => ({
+    initial: { opacity: 0, y: 12 },
+    whileInView: { opacity: 1, y: 0 },
+    viewport: { once: true, amount: 0.15 },
+    transition: { duration: 0.36, delay, ease: [0.16, 1, 0.3, 1] as const },
+  });
+
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
-      {/* Card 1: Price Segment Indicator Pie Chart */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 flex flex-col justify-between transition-colors">
-        <div className="flex items-start justify-between gap-3 mb-4">
-          <div>
-            <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-              Distribusi Segmen Harga OTR
-            </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Klik irisan rentang harga untuk menganalisis daya beli &amp; proyeksi segmen
-            </p>
+    <div className="space-y-6">
+      {/* 2x2 Diverse Visual Insights Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
+        {/* Card 1: Exploded Interactive Pie Chart (Indikator Harga OTR) */}
+        <motion.div
+          {...cardMotionProps(0)}
+          className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 flex flex-col justify-between hover:border-slate-300 dark:hover:border-slate-700 transition-colors"
+        >
+          <div className="flex items-start justify-between gap-3 mb-4">
+            <div>
+              <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                Distribusi Segmen Harga OTR
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                Diagram pie interaktif rentang harga · klik irisan untuk memfilter segmen
+              </p>
+            </div>
+            {selectedPriceTier !== 'ALL' && (
+              <button
+                type="button"
+                onClick={() => onSelectPriceTier('ALL')}
+                className="text-xs font-medium text-blue-700 dark:text-blue-400 hover:underline cursor-pointer whitespace-nowrap shrink-0"
+              >
+                Semua harga
+              </button>
+            )}
           </div>
-          {selectedPriceTier !== 'ALL' && (
-            <button
-              type="button"
-              onClick={() => onSelectPriceTier('ALL')}
-              className="text-xs font-medium text-blue-700 dark:text-blue-400 hover:underline cursor-pointer whitespace-nowrap shrink-0"
-            >
-              Semua harga
-            </button>
-          )}
-        </div>
 
-        <div className="my-auto">
-          <InteractivePieChart
-            items={pricePieItems}
-            selectedId={selectedPriceTier === 'ALL' ? null : selectedPriceTier}
-            onSelect={(id) => {
-              const tier = id as PriceTier;
-              onSelectPriceTier(selectedPriceTier === tier ? 'ALL' : tier);
-            }}
-            variant="pie"
-            size={172}
-            centerLabel="Segmen Harga"
-            layout="side"
-          />
-        </div>
-      </div>
-
-      {/* Card 2: Brand Share Interactive Pie Chart */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 flex flex-col justify-between transition-colors">
-        <div className="flex items-start justify-between gap-3 mb-4">
-          <div>
-            <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-              Pangsa Pasar Merek
-            </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Klik irisan pie untuk memfilter merek · lengkap dengan rata-rata harga OTR
-            </p>
-          </div>
-          {selectedBrand !== 'ALL' && (
-            <button
-              type="button"
-              onClick={() => onSelectBrand('ALL')}
-              className="text-xs font-medium text-blue-700 dark:text-blue-400 hover:underline cursor-pointer whitespace-nowrap shrink-0"
-            >
-              Semua merek
-            </button>
-          )}
-        </div>
-
-        <div className="my-auto">
-          <InteractivePieChart
-            items={brandPieItems}
-            selectedId={selectedBrand === 'ALL' ? null : selectedBrand}
-            onSelect={(id) => {
-              if (id === '__OTHER_BRANDS__') {
-                onSelectBrand('ALL');
-              } else {
-                onSelectBrand(selectedBrand === id ? 'ALL' : id);
-              }
-            }}
-            variant="pie"
-            size={172}
-            centerLabel="Pangsa Merek"
-            layout="side"
-          />
-        </div>
-      </div>
-
-      {/* Card 3: Interactive Quarterly Combo Area + Column Chart */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 flex flex-col justify-between transition-colors">
-        <div className="flex items-start justify-between gap-3 mb-2">
-          <div>
-            <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-              Tren Penjualan Kuartalan &amp; Harga OTR
-            </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Klik kuartal untuk fokus periode 2026
-            </p>
-          </div>
-          {activeQuarter === 'ALL' ? (
-            <span
-              className={`inline-flex items-center gap-0.5 font-mono text-xs font-semibold tabular-nums whitespace-nowrap shrink-0 ${
-                q1ToQ4Growth >= 0
-                  ? 'text-emerald-700 dark:text-emerald-400'
-                  : 'text-red-600 dark:text-red-400'
-              }`}
-            >
-              {q1ToQ4Growth >= 0 ? (
-                <ArrowUpRight className="w-3.5 h-3.5" />
-              ) : (
-                <ArrowDownRight className="w-3.5 h-3.5" />
-              )}
-              {q1ToQ4Growth >= 0 ? '+' : ''}
-              {q1ToQ4Growth.toFixed(1)}% Q1–Q4
-            </span>
-          ) : (
-            <button
-              type="button"
-              onClick={() => onSelectQuarter('ALL')}
-              className="text-xs font-medium text-blue-700 dark:text-blue-400 hover:underline cursor-pointer whitespace-nowrap shrink-0"
-            >
-              Semua kuartal
-            </button>
-          )}
-        </div>
-
-        {/* Live Focused Quarter Telemetry Strip */}
-        <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-950/70 border border-slate-100 dark:border-slate-800 text-xs mb-2">
-          <div className="font-semibold text-slate-800 dark:text-slate-200 whitespace-nowrap">
-            {focusedQuarterObj.quarter} 2026
-            <span className="ml-1.5 font-normal text-slate-500 dark:text-slate-400">
-              {hoveredQuarter
-                ? 'Sorotan'
-                : activeQuarter !== 'ALL'
-                  ? 'Terpilih'
-                  : 'Puncak'}
-            </span>
-          </div>
-          <div className="flex items-baseline gap-3 font-mono tabular-nums whitespace-nowrap">
-            <span className="font-bold text-slate-900 dark:text-slate-100">
-              {formatUnits(focusedQuarterObj.total)} unit
-            </span>
-            <span className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
-              Ø {formatPriceJuta(focusedQuarterObj.avgPriceJuta)}
-            </span>
-            <span className="text-[11px] text-slate-500 dark:text-slate-400">
-              {formatRevenueTriliun(focusedQuarterObj.revenueMiliar)}
-            </span>
-          </div>
-        </div>
-
-        {/* SVG Area Curve + Stacked Category Columns */}
-        <div className="w-full">
-          <svg
-            viewBox={`0 0 ${chartW} ${chartH}`}
-            className="w-full h-44 overflow-visible select-none"
-            role="img"
-            aria-label="Grafik tren penjualan kuartalan Q1 hingga Q4"
-          >
-            <defs>
-              <linearGradient id="quarterAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#2563EB" stopOpacity="0.24" />
-                <stop offset="100%" stopColor="#2563EB" stopOpacity="0.01" />
-              </linearGradient>
-            </defs>
-
-            {/* Horizontal subtle grid lines */}
-            {[0.25, 0.5, 0.75, 1].map((tick) => {
-              const y = padTop + plotH * (1 - tick);
-              return (
-                <line
-                  key={tick}
-                  x1={padLeft}
-                  y1={y}
-                  x2={chartW - padRight}
-                  y2={y}
-                  className="stroke-slate-200/80 dark:stroke-slate-800"
-                  strokeDasharray="3 3"
-                  strokeWidth={1}
-                />
-              );
-            })}
-
-            {/* Baseline */}
-            <line
-              x1={padLeft}
-              y1={padTop + plotH}
-              x2={chartW - padRight}
-              y2={padTop + plotH}
-              className="stroke-slate-300 dark:stroke-slate-700"
-              strokeWidth={1}
+          <div className="my-auto">
+            <InteractivePieChart
+              items={pricePieItems}
+              selectedId={selectedPriceTier === 'ALL' ? null : selectedPriceTier}
+              onSelect={(id) => {
+                const tier = id as PriceTier;
+                onSelectPriceTier(selectedPriceTier === tier ? 'ALL' : tier);
+              }}
+              variant="pie"
+              size={174}
+              centerLabel="Segmen Harga"
+              layout="side"
             />
+          </div>
+        </motion.div>
 
-            {/* Smooth Gradient Area Under Trend */}
-            {areaPath && <path d={areaPath} fill="url(#quarterAreaGrad)" />}
+        {/* Card 2: Category-Segmented Horizontal Brand Bar Chart */}
+        <motion.div
+          {...cardMotionProps(0.06)}
+          className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 flex flex-col justify-between hover:border-slate-300 dark:hover:border-slate-700 transition-colors"
+        >
+          <div className="flex items-start justify-between gap-3 mb-3">
+            <div>
+              <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                Peringkat &amp; Komposisi Merek
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                Batang bertumpuk MPV · SUV · Sedan · klik merek untuk memfilter
+              </p>
+            </div>
+            {selectedBrand !== 'ALL' && (
+              <button
+                type="button"
+                onClick={() => onSelectBrand('ALL')}
+                className="text-xs font-medium text-blue-700 dark:text-blue-400 hover:underline cursor-pointer whitespace-nowrap shrink-0"
+              >
+                Semua merek
+              </button>
+            )}
+          </div>
 
-            {/* Stacked Category Columns */}
-            {curvePoints.map((pt) => {
-              const isSelected = activeQuarter === pt.quarter;
-              const isHovered = hoveredQuarter === pt.quarter;
-              const isDimmed =
-                (activeQuarter !== 'ALL' && !isSelected) ||
-                (hoveredQuarter !== null && !isHovered && !isSelected);
+          <div className="my-auto">
+            <BrandStackedBarChart
+              records={brandBreakdownRecords}
+              selectedBrand={selectedBrand}
+              onSelectBrand={onSelectBrand}
+            />
+          </div>
+        </motion.div>
 
-              const colHeight = Math.max(plotH * pt.ratio, 4);
-              const colTop = padTop + plotH - colHeight;
-              const total = pt.total || 1;
-              const sedanH = (pt.Sedan / total) * colHeight;
-              const suvH = (pt.SUV / total) * colHeight;
-              const mpvH = Math.max(colHeight - sedanH - suvH, 0);
+        {/* Card 3: Multi-Metric Animated Quarterly Combo Area + Column Chart */}
+        <motion.div
+          {...cardMotionProps(0.12)}
+          className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 flex flex-col justify-between hover:border-slate-300 dark:hover:border-slate-700 transition-colors"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-3 mb-2">
+            <div>
+              <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                Tren Penjualan Kuartalan &amp; Harga OTR
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                Klik kuartal untuk fokus periode 2026
+              </p>
+            </div>
 
-              return (
-                <g
-                  key={pt.quarter}
-                  onMouseEnter={() => setHoveredQuarter(pt.quarter)}
-                  onMouseLeave={() =>
-                    setHoveredQuarter((prev) => (prev === pt.quarter ? null : prev))
-                  }
-                  onClick={() =>
-                    onSelectQuarter(activeQuarter === pt.quarter ? 'ALL' : pt.quarter)
-                  }
-                  className="cursor-pointer"
-                  style={{ opacity: isDimmed ? 0.38 : 1, transition: 'opacity 180ms ease' }}
+            <div className="flex items-center gap-2.5">
+              {/* Metric Switcher with Spring LayoutId */}
+              <div className="flex items-center p-0.5 bg-slate-100 dark:bg-slate-800 rounded-lg border border-slate-200/80 dark:border-slate-700">
+                {(
+                  [
+                    { id: 'units', label: 'Unit' },
+                    { id: 'revenue', label: 'Nilai Rp' },
+                    { id: 'price', label: 'Ø OTR' },
+                  ] as const
+                ).map((m) => {
+                  const isActive = quarterMetric === m.id;
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => setQuarterMetric(m.id)}
+                      className={`relative px-2 py-1 text-[11px] font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                        isActive
+                          ? 'text-slate-900 dark:text-slate-100'
+                          : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                      }`}
+                    >
+                      {isActive && (
+                        <motion.span
+                          layoutId="quarter-metric-bg"
+                          transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                          className="absolute inset-0 bg-white dark:bg-slate-900 rounded-md shadow-xs"
+                        />
+                      )}
+                      <span className="relative z-10">{m.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {activeQuarter === 'ALL' ? (
+                <span
+                  className={`inline-flex items-center gap-0.5 font-mono text-xs font-semibold tabular-nums whitespace-nowrap shrink-0 ${
+                    q1ToQ4Growth >= 0
+                      ? 'text-emerald-700 dark:text-emerald-400'
+                      : 'text-red-600 dark:text-red-400'
+                  }`}
                 >
-                  {/* Wide invisible hit column */}
-                  <rect
-                    x={pt.x - colSlotW / 2}
-                    y={padTop - 8}
-                    width={colSlotW}
-                    height={plotH + padBottom + 8}
-                    fill="transparent"
-                  />
-
-                  {/* Highlight backdrop on hover/active */}
-                  {(isHovered || isSelected) && (
-                    <rect
-                      x={pt.x - barW / 2 - 6}
-                      y={padTop - 2}
-                      width={barW + 12}
-                      height={plotH + 4}
-                      rx={6}
-                      className="fill-blue-50/70 dark:fill-blue-950/40"
-                    />
+                  {q1ToQ4Growth >= 0 ? (
+                    <ArrowUpRight className="w-3.5 h-3.5" />
+                  ) : (
+                    <ArrowDownRight className="w-3.5 h-3.5" />
                   )}
+                  {q1ToQ4Growth >= 0 ? '+' : ''}
+                  {q1ToQ4Growth.toFixed(1)}%
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onSelectQuarter('ALL')}
+                  className="text-xs font-medium text-blue-700 dark:text-blue-400 hover:underline cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  Reset
+                </button>
+              )}
+            </div>
+          </div>
 
-                  {/* Stacked Bars (Sedan top, SUV middle, MPV bottom) */}
-                  <g>
+          {/* Live Focused Quarter Telemetry Strip */}
+          <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-950/70 border border-slate-100 dark:border-slate-800 text-xs mb-2">
+            <div className="font-semibold text-slate-800 dark:text-slate-200 whitespace-nowrap">
+              {focusedQuarterObj.quarter} 2026
+              <span className="ml-1.5 font-normal text-slate-500 dark:text-slate-400">
+                {hoveredQuarter
+                  ? 'Sorotan'
+                  : activeQuarter !== 'ALL'
+                    ? 'Terpilih'
+                    : 'Puncak'}
+              </span>
+            </div>
+            <div className="flex items-baseline gap-3 font-mono tabular-nums whitespace-nowrap">
+              <span className="font-bold text-slate-900 dark:text-slate-100">
+                {formatUnits(focusedQuarterObj.total)} unit
+              </span>
+              <span className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
+                Ø {formatPriceJuta(focusedQuarterObj.avgPriceJuta)}
+              </span>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                {formatRevenueTriliun(focusedQuarterObj.revenueMiliar)}
+              </span>
+            </div>
+          </div>
+
+          {/* SVG Area Curve + Animated Stacked Category Columns */}
+          <div className="w-full">
+            <svg
+              viewBox={`0 0 ${chartW} ${chartH}`}
+              className="w-full h-44 overflow-visible select-none"
+              role="img"
+              aria-label="Grafik tren penjualan kuartalan Q1 hingga Q4"
+            >
+              <defs>
+                <linearGradient id="quarterAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#2563EB" stopOpacity="0.24" />
+                  <stop offset="100%" stopColor="#2563EB" stopOpacity="0.01" />
+                </linearGradient>
+              </defs>
+
+              {[0.25, 0.5, 0.75, 1].map((tick) => {
+                const y = padTop + plotH * (1 - tick);
+                return (
+                  <line
+                    key={tick}
+                    x1={padLeft}
+                    y1={y}
+                    x2={chartW - padRight}
+                    y2={y}
+                    className="stroke-slate-200/80 dark:stroke-slate-800"
+                    strokeDasharray="3 3"
+                    strokeWidth={1}
+                  />
+                );
+              })}
+
+              <line
+                x1={padLeft}
+                y1={padTop + plotH}
+                x2={chartW - padRight}
+                y2={padTop + plotH}
+                className="stroke-slate-300 dark:stroke-slate-700"
+                strokeWidth={1}
+              />
+
+              {areaPath && <path d={areaPath} fill="url(#quarterAreaGrad)" />}
+
+              {curvePoints.map((pt, idx) => {
+                const isSelected = activeQuarter === pt.quarter;
+                const isHovered = hoveredQuarter === pt.quarter;
+                const isDimmed =
+                  (activeQuarter !== 'ALL' && !isSelected) ||
+                  (hoveredQuarter !== null && !isHovered && !isSelected);
+
+                const colHeight = Math.max(plotH * pt.ratio, 4);
+                const colTop = padTop + plotH - colHeight;
+                const total = pt.total || 1;
+                const sedanH = (pt.Sedan / total) * colHeight;
+                const suvH = (pt.SUV / total) * colHeight;
+                const mpvH = Math.max(colHeight - sedanH - suvH, 0);
+
+                const topValueLabel =
+                  quarterMetric === 'revenue'
+                    ? formatRevenueTriliun(pt.revenueMiliar)
+                    : quarterMetric === 'price'
+                      ? formatPriceJuta(pt.avgPriceJuta)
+                      : formatUnits(pt.total);
+
+                return (
+                  <g
+                    key={pt.quarter}
+                    onMouseEnter={() => setHoveredQuarter(pt.quarter)}
+                    onMouseLeave={() =>
+                      setHoveredQuarter((prev) => (prev === pt.quarter ? null : prev))
+                    }
+                    onClick={() =>
+                      onSelectQuarter(activeQuarter === pt.quarter ? 'ALL' : pt.quarter)
+                    }
+                    className="cursor-pointer"
+                    style={{ opacity: isDimmed ? 0.38 : 1, transition: 'opacity 180ms ease' }}
+                  >
                     <rect
-                      x={pt.x - barW / 2}
-                      y={colTop}
-                      width={barW}
-                      height={sedanH}
-                      fill={CATEGORY_COLORS.Sedan}
-                      rx={1.5}
+                      x={pt.x - colSlotW / 2}
+                      y={padTop - 8}
+                      width={colSlotW}
+                      height={plotH + padBottom + 8}
+                      fill="transparent"
                     />
-                    <rect
-                      x={pt.x - barW / 2}
-                      y={colTop + sedanH}
-                      width={barW}
-                      height={suvH}
-                      fill={CATEGORY_COLORS.SUV}
-                    />
-                    <rect
-                      x={pt.x - barW / 2}
-                      y={colTop + sedanH + suvH}
-                      width={barW}
-                      height={mpvH}
-                      fill={CATEGORY_COLORS.MPV}
+
+                    {(isHovered || isSelected) && (
+                      <rect
+                        x={pt.x - barW / 2 - 6}
+                        y={padTop - 2}
+                        width={barW + 12}
+                        height={plotH + 4}
+                        rx={6}
+                        className="fill-blue-50/70 dark:fill-blue-950/40"
+                      />
+                    )}
+
+                    {/* Animated Stacked Bars Growing from Baseline */}
+                    <motion.g
+                      initial={{ scaleY: 0.15, opacity: 0.6 }}
+                      animate={{ scaleY: 1, opacity: 1 }}
+                      transition={{
+                        duration: 0.45,
+                        delay: idx * 0.06,
+                        ease: [0.16, 1, 0.3, 1],
+                      }}
+                      style={{ transformOrigin: `${pt.x}px ${padTop + plotH}px` }}
+                    >
+                      <rect
+                        x={pt.x - barW / 2}
+                        y={colTop}
+                        width={barW}
+                        height={sedanH}
+                        fill={CATEGORY_COLORS.Sedan}
+                        rx={1.5}
+                      />
+                      <rect
+                        x={pt.x - barW / 2}
+                        y={colTop + sedanH}
+                        width={barW}
+                        height={suvH}
+                        fill={CATEGORY_COLORS.SUV}
+                      />
+                      <rect
+                        x={pt.x - barW / 2}
+                        y={colTop + sedanH + suvH}
+                        width={barW}
+                        height={mpvH}
+                        fill={CATEGORY_COLORS.MPV}
+                      />
+                    </motion.g>
+
+                    <text
+                      x={pt.x}
+                      y={Math.max(colTop - 9, 11)}
+                      textAnchor="middle"
+                      className={`font-mono ${
+                        isSelected || isHovered
+                          ? 'fill-blue-700 dark:fill-blue-300 font-bold'
+                          : 'fill-slate-700 dark:fill-slate-300 font-semibold'
+                      }`}
+                      fontSize={9.5}
+                    >
+                      {topValueLabel}
+                    </text>
+
+                    <text
+                      x={pt.x}
+                      y={padTop + plotH + 17}
+                      textAnchor="middle"
+                      className={
+                        isSelected
+                          ? 'fill-blue-700 dark:fill-blue-400 font-bold'
+                          : 'fill-slate-600 dark:fill-slate-400 font-semibold'
+                      }
+                      fontSize={11}
+                    >
+                      {pt.quarter}
+                    </text>
+                  </g>
+                );
+              })}
+
+              {linePath && (
+                <motion.path
+                  key={`line-${quarterMetric}`}
+                  d={linePath}
+                  fill="none"
+                  className="stroke-blue-600 dark:stroke-blue-400 pointer-events-none"
+                  strokeWidth={2.2}
+                  strokeLinecap="round"
+                  initial={{ pathLength: 0.25, opacity: 0.5 }}
+                  animate={{ pathLength: 1, opacity: 1 }}
+                  transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
+                />
+              )}
+
+              {curvePoints.map((pt) => {
+                const isFocused = hoveredQuarter === pt.quarter || activeQuarter === pt.quarter;
+                return (
+                  <g key={`node-${pt.quarter}`} className="pointer-events-none">
+                    {isFocused && (
+                      <circle
+                        cx={pt.x}
+                        cy={pt.y}
+                        r={8}
+                        className="fill-blue-600/20 dark:fill-blue-400/25"
+                      />
+                    )}
+                    <circle
+                      cx={pt.x}
+                      cy={pt.y}
+                      r={isFocused ? 5 : 3.6}
+                      className="fill-white dark:fill-slate-900 stroke-blue-600 dark:stroke-blue-400"
+                      strokeWidth={2.2}
                     />
                   </g>
+                );
+              })}
+            </svg>
+          </div>
 
-                  {/* Unit count above node */}
-                  <text
-                    x={pt.x}
-                    y={Math.max(colTop - 9, 11)}
-                    textAnchor="middle"
-                    className={`font-mono ${
-                      isSelected || isHovered
-                        ? 'fill-blue-700 dark:fill-blue-300 font-bold'
-                        : 'fill-slate-700 dark:fill-slate-300 font-semibold'
-                    }`}
-                    fontSize={10}
-                  >
-                    {formatUnits(pt.total)}
-                  </text>
-
-                  {/* X-axis label */}
-                  <text
-                    x={pt.x}
-                    y={padTop + plotH + 17}
-                    textAnchor="middle"
-                    className={
-                      isSelected
-                        ? 'fill-blue-700 dark:fill-blue-400 font-bold'
-                        : 'fill-slate-600 dark:fill-slate-400 font-semibold'
-                    }
-                    fontSize={11}
-                  >
-                    {pt.quarter}
-                  </text>
-                </g>
-              );
-            })}
-
-            {/* Smooth Trend Line Overlay */}
-            {linePath && (
-              <motion.path
-                d={linePath}
-                fill="none"
-                className="stroke-blue-600 dark:stroke-blue-400 pointer-events-none"
-                strokeWidth={2.2}
-                strokeLinecap="round"
-                initial={{ pathLength: 0.4, opacity: 0.6 }}
-                animate={{ pathLength: 1, opacity: 1 }}
-                transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
-              />
-            )}
-
-            {/* Glowing Trend Nodes */}
-            {curvePoints.map((pt) => {
-              const isFocused = hoveredQuarter === pt.quarter || activeQuarter === pt.quarter;
-              return (
-                <circle
-                  key={`node-${pt.quarter}`}
-                  cx={pt.x}
-                  cy={pt.y}
-                  r={isFocused ? 5 : 3.6}
-                  className="fill-white dark:fill-slate-900 stroke-blue-600 dark:stroke-blue-400 pointer-events-none"
-                  strokeWidth={2.2}
-                />
-              );
-            })}
-          </svg>
-        </div>
-
-        {/* Category Legend */}
-        <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-[11px] text-slate-600 dark:text-slate-400">
-          <div className="flex items-center gap-3">
-            {(['MPV', 'SUV', 'Sedan'] as CarCategory[]).map((cat) => (
-              <span key={cat} className="inline-flex items-center gap-1.5">
-                <span
-                  className="w-2 h-2 rounded-xs"
-                  style={{ backgroundColor: CATEGORY_COLORS[cat] }}
-                />
-                <span>{cat}</span>
+          <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-[11px] text-slate-600 dark:text-slate-400">
+            <div className="flex items-center gap-3">
+              {(['MPV', 'SUV', 'Sedan'] as CarCategory[]).map((cat) => (
+                <span key={cat} className="inline-flex items-center gap-1.5">
+                  <span
+                    className="w-2 h-2 rounded-xs"
+                    style={{ backgroundColor: CATEGORY_COLORS[cat] }}
+                  />
+                  <span>{cat}</span>
+                </span>
+              ))}
+            </div>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-3 h-0.5 bg-blue-600 dark:bg-blue-400 rounded-full" />
+              <span>
+                {quarterMetric === 'revenue'
+                  ? 'Kurva Nilai Rp'
+                  : quarterMetric === 'price'
+                    ? 'Kurva Ø OTR'
+                    : 'Kurva Total Unit'}
               </span>
-            ))}
+            </span>
           </div>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-3 h-0.5 bg-blue-600 dark:bg-blue-400 rounded-full" />
-            <span>Kurva Total</span>
-          </span>
-        </div>
+        </motion.div>
+
+        {/* Card 4: Nightingale Rose Polar Chart (Gugus Kepulauan) */}
+        <motion.div
+          {...cardMotionProps(0.18)}
+          className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 flex flex-col justify-between hover:border-slate-300 dark:hover:border-slate-700 transition-colors"
+        >
+          <div className="flex items-start justify-between gap-3 mb-4">
+            <div>
+              <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                Radar Polar Gugus Kepulauan
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                Diagram polar daya serap 6 koridor · klik untuk melompat ke provinsi utama
+              </p>
+            </div>
+            <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap shrink-0">
+              {islandPolarItems.length} Koridor
+            </span>
+          </div>
+
+          <div className="my-auto">
+            <IslandPolarChart
+              items={islandPolarItems}
+              activeIslandName={activeIslandName}
+              onSelectProvince={onSelectProvince}
+            />
+          </div>
+        </motion.div>
       </div>
 
-      {/* Card 4: Island Group Distribution Pie Chart */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 flex flex-col justify-between transition-colors">
-        <div className="flex items-start justify-between gap-3 mb-4">
-          <div>
-            <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-              Kontribusi Gugus Kepulauan
-            </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Klik gugus pulau untuk melompat ke pasar utamanya · disertai rata-rata harga OTR
-            </p>
-          </div>
-          <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap shrink-0">
-            6 Koridor
-          </span>
-        </div>
-
-        <div className="my-auto">
-          <InteractivePieChart
-            items={islandPieItems}
-            selectedId={activeIslandName}
-            onSelect={(islandName) => {
-              const provId = islandTopProvinceMap.get(islandName);
-              if (provId) onSelectProvince(provId);
-            }}
-            variant="pie"
-            size={172}
-            centerLabel="Kepulauan"
-            layout="side"
-          />
-        </div>
-      </div>
+      {/* Full-Width 5th Visualization: Interactive Model Price vs Volume Bubble Matrix */}
+      <motion.div {...cardMotionProps(0.2)}>
+        <ModelScatterBubbleChart
+          records={records}
+          selectedModelId={selectedModelId}
+          onSelectModel={onSelectModel}
+        />
+      </motion.div>
     </div>
   );
 };

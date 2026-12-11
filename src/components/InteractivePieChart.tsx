@@ -176,7 +176,15 @@ export const InteractivePieChart: React.FC<InteractivePieChartProps> = ({
           role="img"
           aria-label={centerLabel}
         >
-          {/* Subtle base shadow ring */}
+          {/* Subtle outer halo ring */}
+          <circle
+            cx={cx}
+            cy={cy}
+            r={outerR + 4}
+            fill="none"
+            className="stroke-slate-100 dark:stroke-slate-800/80"
+            strokeWidth={1}
+          />
           <circle
             cx={cx}
             cy={cy}
@@ -184,7 +192,7 @@ export const InteractivePieChart: React.FC<InteractivePieChartProps> = ({
             className="fill-slate-100/70 dark:fill-slate-800/40"
           />
 
-          {slices.map((slice) => {
+          {slices.map((slice, idx) => {
             const isHovered = hoveredId === slice.id;
             const isSelected = selectedId === slice.id;
             const isExploded = (isHovered || isSelected) && slices.length > 1;
@@ -192,21 +200,27 @@ export const InteractivePieChart: React.FC<InteractivePieChartProps> = ({
               (hoveredId !== null && !isHovered) ||
               (hoveredId === null && selectedId !== null && !isSelected);
 
-            const offset = isExploded ? 6.5 : 0;
+            const offset = isExploded ? 7 : 0;
             const dx = Math.cos(slice.midAngle) * offset;
             const dy = Math.sin(slice.midAngle) * offset;
 
             return (
               <motion.g
                 key={slice.id}
-                initial={{ opacity: 0.7, scale: 0.94 }}
+                initial={{ opacity: 0, scale: 0.8, rotate: -14 }}
                 animate={{
                   x: dx,
                   y: dy,
-                  opacity: isDimmed ? 0.48 : 1,
-                  scale: isHovered ? 1.03 : 1,
+                  opacity: isDimmed ? 0.45 : 1,
+                  scale: isHovered ? 1.04 : 1,
+                  rotate: 0,
                 }}
-                transition={{ type: 'spring', stiffness: 320, damping: 24 }}
+                transition={{
+                  type: 'spring',
+                  stiffness: 310,
+                  damping: 24,
+                  delay: idx * 0.045,
+                }}
                 style={{ transformOrigin: `${cx}px ${cy}px` }}
                 onMouseEnter={() => setHoveredId(slice.id)}
                 onMouseLeave={() => setHoveredId((prev) => (prev === slice.id ? null : prev))}

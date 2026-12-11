@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { motion } from 'motion/react';
+import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import {
   Upload,
   RotateCcw,
@@ -29,6 +29,7 @@ import { HierarchyPanel } from './components/HierarchyPanel';
 import { VisualInsightsSection } from './components/VisualInsightsSection';
 import { SalesDataTable } from './components/SalesDataTable';
 import { ExportFormatMenu } from './components/ExportFormatMenu';
+import { AnimatedNumber } from './components/AnimatedNumber';
 
 export default function App() {
   const [selectedCategory, setSelectedCategory] = useState<CarCategory | 'ALL'>('ALL');
@@ -585,7 +586,8 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors">
+    <MotionConfig reducedMotion="user">
+      <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors">
       {/* Top Bar Contract: Exactly 3 zones separated by gap-8 */}
       <header className="sticky top-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm border-b border-slate-200 dark:border-slate-800 transition-colors">
         <div className="max-w-[1440px] mx-auto px-6 h-16 flex items-center justify-between gap-8">
@@ -667,17 +669,33 @@ export default function App() {
                 aria-label={isDark ? 'Aktifkan mode terang' : 'Aktifkan mode gelap'}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
-                {isDark ? (
-                  <>
-                    <Sun className="w-3.5 h-3.5 text-amber-400" />
-                    <span>Mode Terang</span>
-                  </>
-                ) : (
-                  <>
-                    <Moon className="w-3.5 h-3.5 text-slate-600" />
-                    <span>Mode Gelap</span>
-                  </>
-                )}
+                <AnimatePresence mode="wait" initial={false}>
+                  {isDark ? (
+                    <motion.span
+                      key="sun"
+                      initial={{ rotate: -60, opacity: 0 }}
+                      animate={{ rotate: 0, opacity: 1 }}
+                      exit={{ rotate: 60, opacity: 0 }}
+                      transition={{ duration: 0.18 }}
+                      className="inline-flex items-center gap-1.5"
+                    >
+                      <Sun className="w-3.5 h-3.5 text-amber-400" />
+                      <span>Mode Terang</span>
+                    </motion.span>
+                  ) : (
+                    <motion.span
+                      key="moon"
+                      initial={{ rotate: 60, opacity: 0 }}
+                      animate={{ rotate: 0, opacity: 1 }}
+                      exit={{ rotate: -60, opacity: 0 }}
+                      transition={{ duration: 0.18 }}
+                      className="inline-flex items-center gap-1.5"
+                    >
+                      <Moon className="w-3.5 h-3.5 text-slate-600" />
+                      <span>Mode Gelap</span>
+                    </motion.span>
+                  )}
+                </AnimatePresence>
               </button>
 
               <ExportFormatMenu
@@ -733,46 +751,68 @@ export default function App() {
             </div>
           </div>
 
-          {uploadNotice && (
-            <div className="flex items-center justify-between gap-4 px-4 py-2.5 text-xs bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 text-blue-900 dark:text-blue-200 rounded-lg">
-              <span>{uploadNotice}</span>
-              <button
-                type="button"
-                onClick={() => setUploadNotice(null)}
-                className="font-medium text-blue-700 dark:text-blue-300 hover:underline cursor-pointer"
+          <AnimatePresence>
+            {uploadNotice && (
+              <motion.div
+                initial={{ opacity: 0, y: -6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.2 }}
+                className="flex items-center justify-between gap-4 px-4 py-2.5 text-xs bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 text-blue-900 dark:text-blue-200 rounded-lg"
               >
-                Tutup
-              </button>
-            </div>
-          )}
+                <span>{uploadNotice}</span>
+                <button
+                  type="button"
+                  onClick={() => setUploadNotice(null)}
+                  className="font-medium text-blue-700 dark:text-blue-300 hover:underline cursor-pointer"
+                >
+                  Tutup
+                </button>
+              </motion.div>
+            )}
+          </AnimatePresence>
 
           {/* Interactive Filter Toolbar */}
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 flex flex-wrap items-center gap-3 transition-colors">
-            {/* Segmented Category Filter */}
+            {/* Segmented Category Filter with sliding spring indicator */}
             <div className="flex items-center p-1 bg-slate-100 dark:bg-slate-800 rounded-lg border border-slate-200/80 dark:border-slate-700">
               <button
                 type="button"
                 onClick={() => handleCategoryChange('ALL')}
-                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`relative px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   selectedCategory === 'ALL'
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
+                    ? 'text-slate-900 dark:text-slate-100'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                 }`}
               >
-                Semua Kategori
+                {selectedCategory === 'ALL' && (
+                  <motion.span
+                    layoutId="category-pill-bg"
+                    transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                    className="absolute inset-0 bg-white dark:bg-slate-900 rounded-md shadow-xs"
+                  />
+                )}
+                <span className="relative z-10">Semua Kategori</span>
               </button>
               {CAR_CATEGORIES.map((cat) => (
                 <button
                   key={cat.id}
                   type="button"
                   onClick={() => handleCategoryChange(cat.id)}
-                  className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`relative px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     selectedCategory === cat.id
-                      ? 'bg-white dark:bg-slate-900 text-blue-700 dark:text-blue-400 font-semibold shadow-xs'
+                      ? 'text-blue-700 dark:text-blue-400 font-semibold'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                   }`}
                 >
-                  {cat.label}
+                  {selectedCategory === cat.id && (
+                    <motion.span
+                      layoutId="category-pill-bg"
+                      transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                      className="absolute inset-0 bg-white dark:bg-slate-900 rounded-md shadow-xs"
+                    />
+                  )}
+                  <span className="relative z-10">{cat.label}</span>
                 </button>
               ))}
             </div>
@@ -881,20 +921,27 @@ export default function App() {
               </div>
             )}
 
-            {/* Quarter Filter */}
+            {/* Quarter Filter with sliding spring indicator */}
             <div className="ml-auto flex items-center p-1 bg-slate-100 dark:bg-slate-800 rounded-lg border border-slate-200/80 dark:border-slate-700">
               {(['ALL', 'Q1', 'Q2', 'Q3', 'Q4'] as QuarterFilter[]).map((q) => (
                 <button
                   key={q}
                   type="button"
                   onClick={() => setSelectedQuarter(q)}
-                  className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`relative px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     selectedQuarter === q
-                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
+                      ? 'text-slate-900 dark:text-slate-100 font-semibold'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                   }`}
                 >
-                  {q === 'ALL' ? '2026' : q}
+                  {selectedQuarter === q && (
+                    <motion.span
+                      layoutId="quarter-pill-bg"
+                      transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                      className="absolute inset-0 bg-white dark:bg-slate-900 rounded-md shadow-xs"
+                    />
+                  )}
+                  <span className="relative z-10">{q === 'ALL' ? '2026' : q}</span>
                 </button>
               ))}
             </div>
@@ -903,13 +950,12 @@ export default function App() {
 
         {/* 4-Column Visual Telemetry KPI Strip */}
         <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {/* KPI 1: Units + Category Ratio Micro-Bar */}
+          {/* KPI 1: Units + Animated Category Ratio Micro-Bar */}
           <motion.div
-            key={`kpi-units-${regionTitle}-${selectedCategory}-${selectedBrand}-${selectedModelId}-${selectedQuarter}`}
-            initial={{ opacity: 0.75, y: 4 }}
+            initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.2 }}
-            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-5 py-4 flex flex-col justify-between transition-colors"
+            transition={{ duration: 0.3, delay: 0 }}
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-5 py-4 flex flex-col justify-between hover:-translate-y-0.5 hover:shadow-md hover:border-slate-300 dark:hover:border-slate-700 dark:hover:shadow-slate-950/60 transition-all duration-200"
           >
             <div>
               <div className="flex items-center justify-between gap-2">
@@ -933,27 +979,36 @@ export default function App() {
                 </span>
               </div>
               <div className="mt-1.5 font-mono text-2xl font-bold text-slate-900 dark:text-slate-100 tabular-nums">
-                {formatUnits(kpis.units)}
+                <AnimatedNumber value={kpis.units} formatter={(n) => formatUnits(Math.round(n))} />
               </div>
             </div>
 
             <div className="mt-3 space-y-1.5">
               <div className="h-1.5 w-full bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden flex gap-px">
                 {kpis.catMix.MPV > 0 && (
-                  <div
-                    style={{ width: `${kpis.catMix.MPV}%`, backgroundColor: CATEGORY_COLORS.MPV }}
+                  <motion.div
+                    initial={{ width: 0 }}
+                    animate={{ width: `${kpis.catMix.MPV}%` }}
+                    transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+                    style={{ backgroundColor: CATEGORY_COLORS.MPV }}
                     className="h-full"
                   />
                 )}
                 {kpis.catMix.SUV > 0 && (
-                  <div
-                    style={{ width: `${kpis.catMix.SUV}%`, backgroundColor: CATEGORY_COLORS.SUV }}
+                  <motion.div
+                    initial={{ width: 0 }}
+                    animate={{ width: `${kpis.catMix.SUV}%` }}
+                    transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+                    style={{ backgroundColor: CATEGORY_COLORS.SUV }}
                     className="h-full"
                   />
                 )}
                 {kpis.catMix.Sedan > 0 && (
-                  <div
-                    style={{ width: `${kpis.catMix.Sedan}%`, backgroundColor: CATEGORY_COLORS.Sedan }}
+                  <motion.div
+                    initial={{ width: 0 }}
+                    animate={{ width: `${kpis.catMix.Sedan}%` }}
+                    transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+                    style={{ backgroundColor: CATEGORY_COLORS.Sedan }}
                     className="h-full"
                   />
                 )}
@@ -966,29 +1021,36 @@ export default function App() {
             </div>
           </motion.div>
 
-          {/* KPI 2: Revenue + Indikator Harga OTR + Q1-Q4 Sparkbars */}
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-5 py-4 flex flex-col justify-between transition-colors">
+          {/* KPI 2: Revenue + Indikator Harga OTR + Animated Q1-Q4 Sparkbars */}
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.3, delay: 0.05 }}
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-5 py-4 flex flex-col justify-between hover:-translate-y-0.5 hover:shadow-md hover:border-slate-300 dark:hover:border-slate-700 dark:hover:shadow-slate-950/60 transition-all duration-200"
+          >
             <div className="flex items-start justify-between gap-3">
               <div>
                 <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
                   Nilai &amp; Harga OTR Rata-rata
                 </div>
                 <div className="mt-1.5 font-mono text-2xl font-bold text-slate-900 dark:text-slate-100 tabular-nums">
-                  {formatRevenueTriliun(kpis.revenueMiliar)}
+                  <AnimatedNumber value={kpis.revenueMiliar} formatter={formatRevenueTriliun} />
                 </div>
               </div>
 
-              {/* Mini Q1-Q4 Momentum Sparkbars */}
+              {/* Animated Mini Q1-Q4 Momentum Sparkbars */}
               <div className="flex items-end gap-1 h-10 pt-1 shrink-0" aria-hidden="true">
-                {kpis.quarterSpark.map((q) => (
+                {kpis.quarterSpark.map((q, idx) => (
                   <div key={q.quarter} className="flex flex-col items-center gap-0.5 h-full justify-end">
-                    <div
-                      className={`w-2 rounded-xs transition-all ${
+                    <motion.div
+                      initial={{ height: '16%' }}
+                      animate={{ height: `${Math.max(q.pct * 0.72, 16)}%` }}
+                      transition={{ duration: 0.42, delay: idx * 0.04, ease: [0.16, 1, 0.3, 1] }}
+                      className={`w-2 rounded-xs transition-colors ${
                         q.active
                           ? 'bg-blue-600 dark:bg-blue-400'
                           : 'bg-slate-200 dark:bg-slate-700'
                       }`}
-                      style={{ height: `${Math.max(q.pct * 0.72, 16)}%` }}
                     />
                   </div>
                 ))}
@@ -997,7 +1059,7 @@ export default function App() {
 
             <div className="mt-3 flex items-center justify-between gap-2 text-xs tabular-nums">
               <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-400">
-                Ø {formatPriceJuta(kpis.avgPriceJuta)} / unit
+                Ø <AnimatedNumber value={kpis.avgPriceJuta} formatter={formatPriceJuta} /> / unit
               </span>
               <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
                 {kpis.minPriceJuta > 0
@@ -1005,10 +1067,15 @@ export default function App() {
                   : 'Q1–Q4'}
               </span>
             </div>
-          </div>
+          </motion.div>
 
-          {/* KPI 3: Top Model + Price & Share Gauge Bar */}
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-5 py-4 flex flex-col justify-between transition-colors">
+          {/* KPI 3: Top Model + Price & Animated Share Gauge Bar */}
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.3, delay: 0.1 }}
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-5 py-4 flex flex-col justify-between hover:-translate-y-0.5 hover:shadow-md hover:border-slate-300 dark:hover:border-slate-700 dark:hover:shadow-slate-950/60 transition-all duration-200"
+          >
             <div>
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
@@ -1028,36 +1095,45 @@ export default function App() {
 
             <div className="mt-3 space-y-1.5">
               <div className="h-1.5 w-full bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
-                <div
-                  className="h-full rounded-full transition-all duration-300"
+                <motion.div
+                  initial={{ width: 0 }}
+                  animate={{ width: `${Math.min(Math.max(kpis.topModelSharePct * 2.5, 8), 100)}%` }}
+                  transition={{ duration: 0.48, ease: [0.16, 1, 0.3, 1] }}
+                  className="h-full rounded-full"
                   style={{
-                    width: `${Math.min(Math.max(kpis.topModelSharePct * 2.5, 8), 100)}%`,
                     backgroundColor: CATEGORY_COLORS[kpis.topModel.category],
                   }}
                 />
               </div>
               <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
-                <span>{formatUnits(kpis.topModel.units)} unit</span>
+                <span>
+                  <AnimatedNumber value={kpis.topModel.units} formatter={(n) => formatUnits(Math.round(n))} /> unit
+                </span>
                 <span>{kpis.topModelSharePct.toFixed(1)}% pangsa segmen</span>
               </div>
             </div>
-          </div>
+          </motion.div>
 
-          {/* KPI 4: Regional Share + Circular SVG Radial Gauge */}
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-5 py-4 flex items-center justify-between gap-4 transition-colors">
+          {/* KPI 4: Regional Share + Animated Circular SVG Radial Gauge */}
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.3, delay: 0.15 }}
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-5 py-4 flex items-center justify-between gap-4 hover:-translate-y-0.5 hover:shadow-md hover:border-slate-300 dark:hover:border-slate-700 dark:hover:shadow-slate-950/60 transition-all duration-200"
+          >
             <div className="min-w-0">
               <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
                 Cakupan Wilayah Aktif
               </div>
               <div className="mt-1.5 font-mono text-2xl font-bold text-slate-900 dark:text-slate-100 tabular-nums">
-                {kpis.regionSharePct.toFixed(1)}%
+                <AnimatedNumber value={kpis.regionSharePct} formatter={(n) => `${n.toFixed(1)}%`} />
               </div>
               <div className="mt-2 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
                 {kpis.activeProvinceCount} Provinsi · {kpis.activeCityCount} Kab/Kota
               </div>
             </div>
 
-            {/* Embedded Mini Radial Donut Indicator */}
+            {/* Embedded Animated Mini Radial Donut Indicator */}
             <div className="relative w-14 h-14 shrink-0 flex items-center justify-center">
               <svg viewBox="0 0 44 44" className="w-full h-full -rotate-90" aria-hidden="true">
                 <circle
@@ -1068,25 +1144,28 @@ export default function App() {
                   className="stroke-slate-100 dark:stroke-slate-800"
                   strokeWidth="5"
                 />
-                <circle
+                <motion.circle
                   cx="22"
                   cy="22"
                   r="17"
                   fill="none"
-                  className="stroke-blue-600 dark:stroke-blue-400 transition-all duration-500"
+                  className="stroke-blue-600 dark:stroke-blue-400"
                   strokeWidth="5"
                   strokeLinecap="round"
                   strokeDasharray={2 * Math.PI * 17}
-                  strokeDashoffset={
-                    2 * Math.PI * 17 * (1 - Math.min(Math.max(kpis.regionSharePct, 0), 100) / 100)
-                  }
+                  initial={{ strokeDashoffset: 2 * Math.PI * 17 }}
+                  animate={{
+                    strokeDashoffset:
+                      2 * Math.PI * 17 * (1 - Math.min(Math.max(kpis.regionSharePct, 0), 100) / 100),
+                  }}
+                  transition={{ duration: 0.65, ease: [0.16, 1, 0.3, 1] }}
                 />
               </svg>
               <span className="absolute font-mono text-[10px] font-bold text-slate-700 dark:text-slate-300 tabular-nums">
                 {Math.round(kpis.regionSharePct)}%
               </span>
             </div>
-          </div>
+          </motion.div>
         </section>
 
         {/* Focal Command Split: Category Donut & Brand/Region Explorer (Left) + Hero HeatMap (Right) */}
@@ -1123,7 +1202,7 @@ export default function App() {
           </div>
         </section>
 
-        {/* 2x2 Visual Insights Grid: Price Tier Pie + Brand Pie + Quarterly Combo Curve + Island Pie */}
+        {/* Diverse Visual Insights Grid + Model Price vs Volume Scatter */}
         <section id="tren-kuartal">
           <VisualInsightsSection
             records={quarterlyScopedRecords}
@@ -1131,10 +1210,12 @@ export default function App() {
             priceBreakdownRecords={priceBreakdownRecords}
             activeQuarter={selectedQuarter}
             selectedBrand={selectedBrand}
+            selectedModelId={selectedModelId}
             selectedPriceTier={selectedPriceTier}
             selectedProvinceId={selectedProvinceId}
             onSelectQuarter={setSelectedQuarter}
             onSelectBrand={handleBrandChange}
+            onSelectModel={handleModelChange}
             onSelectPriceTier={setSelectedPriceTier}
             onSelectProvince={handleSelectProvince}
           />
@@ -1162,6 +1243,7 @@ export default function App() {
           </span>
         </div>
       </footer>
-    </div>
+      </div>
+    </MotionConfig>
   );
 }

@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { motion } from 'motion/react';
 import { Search, ArrowUpDown, ArrowUpRight, ArrowDownRight, MapPin } from 'lucide-react';
 import { CATEGORY_COLORS, formatPriceJuta } from '../data/automotiveCatalog';
 import { formatRevenueTriliun, formatUnits } from '../data/salesDataGenerator';
@@ -142,24 +143,38 @@ export const SalesDataTable: React.FC<SalesDataTableProps> = ({
             <button
               type="button"
               onClick={() => setViewMode('city-model')}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+              className={`relative px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
                 viewMode === 'city-model'
-                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
+                  ? 'text-slate-900 dark:text-slate-100'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
               }`}
             >
-              Kota &amp; Model
+              {viewMode === 'city-model' && (
+                <motion.span
+                  layoutId="table-view-bg"
+                  transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                  className="absolute inset-0 bg-white dark:bg-slate-900 rounded-md shadow-xs"
+                />
+              )}
+              <span className="relative z-10">Kota &amp; Model</span>
             </button>
             <button
               type="button"
               onClick={() => setViewMode('province-brand')}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+              className={`relative px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
                 viewMode === 'province-brand'
-                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
+                  ? 'text-slate-900 dark:text-slate-100'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
               }`}
             >
-              Provinsi &amp; Merek
+              {viewMode === 'province-brand' && (
+                <motion.span
+                  layoutId="table-view-bg"
+                  transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                  className="absolute inset-0 bg-white dark:bg-slate-900 rounded-md shadow-xs"
+                />
+              )}
+              <span className="relative z-10">Provinsi &amp; Merek</span>
             </button>
           </div>
 
