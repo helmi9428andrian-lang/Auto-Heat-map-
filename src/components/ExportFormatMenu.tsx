@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  BarChart3,
   ChevronDown,
   ClipboardCopy,
   FileDown,
@@ -14,6 +15,7 @@ interface ExportFormatMenuProps {
   label?: string;
   onSelectFormat: (format: ExportFormat) => void;
   onCopyClipboard?: () => void;
+  onOpenLooker?: () => void;
   align?: 'left' | 'right';
 }
 
@@ -23,6 +25,7 @@ export const ExportFormatMenu: React.FC<ExportFormatMenuProps> = ({
   label,
   onSelectFormat,
   onCopyClipboard,
+  onOpenLooker,
   align = 'right',
 }) => {
   const [open, setOpen] = useState(false);
@@ -182,6 +185,30 @@ export const ExportFormatMenu: React.FC<ExportFormatMenuProps> = ({
                   </div>
                   <div className="text-[11px] text-slate-500 dark:text-slate-400">
                     Salin baris tabel untuk langsung ditempel (Ctrl+V)
+                  </div>
+                </div>
+              </button>
+            </>
+          )}
+          {mode === 'export' && onOpenLooker && (
+            <>
+              <div className="my-1 border-t border-slate-100 dark:border-slate-800" />
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpen(false);
+                  onOpenLooker();
+                }}
+                className="w-full px-3 py-2.5 text-left flex items-start gap-2.5 hover:bg-slate-50 dark:hover:bg-slate-800/80 transition-colors cursor-pointer"
+              >
+                <BarChart3 className="w-4 h-4 text-sky-600 dark:text-sky-400 mt-0.5 shrink-0" />
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                    Integrasi Looker / Looker Studio
+                  </div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                    URL Embed bersih, CSV Geo/IDR &amp; LookML
                   </div>
                 </div>
               </button>

@@ -21,7 +21,9 @@ import {
 import {
   ExportFormat,
   copySalesForSpreadsheet,
+  downloadLookMLView,
   downloadTemplateFile,
+  exportForLookerStudio,
   exportSalesData,
   parseUploadedSpreadsheetFile,
 } from './utils/excelExport';
@@ -32,22 +34,51 @@ import { VisualInsightsSection } from './components/VisualInsightsSection';
 import { SalesDataTable } from './components/SalesDataTable';
 import { ExportFormatMenu } from './components/ExportFormatMenu';
 import { AnimatedNumber } from './components/AnimatedNumber';
+import { LookerIntegrationModal } from './components/LookerIntegrationModal';
 
 export default function App() {
-  const [selectedCategory, setSelectedCategory] = useState<CarCategory | 'ALL'>('ALL');
-  const [selectedBrand, setSelectedBrand] = useState<string | 'ALL'>('ALL');
+  const initialUrlParams = useMemo(() => {
+    if (typeof window === 'undefined') return new URLSearchParams();
+    return new URLSearchParams(window.location.search);
+  }, []);
+
+  const isEmbedMode =
+    initialUrlParams.get('embed') === 'true' || initialUrlParams.get('embed') === '1';
+
+  const [selectedCategory, setSelectedCategory] = useState<CarCategory | 'ALL'>(() => {
+    const param = initialUrlParams.get('category');
+    return param === 'MPV' || param === 'SUV' || param === 'Sedan' ? param : 'ALL';
+  });
+  const [selectedBrand, setSelectedBrand] = useState<string | 'ALL'>(
+    () => initialUrlParams.get('brand') || 'ALL'
+  );
   const [selectedModelId, setSelectedModelId] = useState<string | 'ALL'>('ALL');
-  const [selectedQuarter, setSelectedQuarter] = useState<QuarterFilter>('ALL');
-  const [selectedPriceTier, setSelectedPriceTier] = useState<PriceTierFilter>('ALL');
-  const [selectedProvinceId, setSelectedProvinceId] = useState<string | null>(null);
+  const [selectedQuarter, setSelectedQuarter] = useState<QuarterFilter>(() => {
+    const param = initialUrlParams.get('quarter');
+    return param === 'Q1' || param === 'Q2' || param === 'Q3' || param === 'Q4' ? param : 'ALL';
+  });
+  const [selectedPriceTier, setSelectedPriceTier] = useState<PriceTierFilter>(() => {
+    const param = initialUrlParams.get('price');
+    return param === 'ENTRY' || param === 'MID' || param === 'UPPER_MID' || param === 'PREMIUM'
+      ? param
+      : 'ALL';
+  });
+  const [selectedProvinceId, setSelectedProvinceId] = useState<string | null>(() => {
+    const param = initialUrlParams.get('province');
+    return param && INDONESIA_PROVINCES.some((p) => p.id === param) ? param : null;
+  });
   const [selectedCityId, setSelectedCityId] = useState<string | null>(null);
 
   const [customRecords, setCustomRecords] = useState<SalesRecord[] | null>(null);
   const [uploadNotice, setUploadNotice] = useState<string | null>(null);
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
+  const [lookerModalOpen, setLookerModalOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [isDark, setIsDark] = useState<boolean>(() => {
+    const themeParam = initialUrlParams.get('theme');
+    if (themeParam === 'dark') return true;
+    if (themeParam === 'light') return false;
     if (typeof document !== 'undefined') {
       return document.documentElement.classList.contains('dark');
     }
@@ -572,6 +603,25 @@ export default function App() {
     downloadTemplateFile(format);
   };
 
+  const handleDownloadLookerCsv = () => {
+    const scopeSlug = selectedCityMeta?.id || selectedProvinceMeta?.id || 'indonesia';
+    const count = exportForLookerStudio(fullyScopedRecords, scopeSlug);
+    setLookerModalOpen(false);
+    if (count === 0) {
+      setUploadNotice('Tidak ada data pada filter aktif untuk diekspor ke Looker Studio.');
+    } else {
+      setUploadNotice(
+        `Berhasil mengunduh ${formatUnits(count)} baris CSV siap pakai Looker Studio (Date, Geo ISO & Lat/Lng, Harga IDR).`
+      );
+    }
+  };
+
+  const handleDownloadLookML = () => {
+    downloadLookMLView();
+    setLookerModalOpen(false);
+    setUploadNotice('Berhasil mengunduh template View LookML (auto_heatmap_sales.view.lkml).');
+  };
+
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -594,158 +644,167 @@ export default function App() {
   return (
     <MotionConfig reducedMotion="user">
       <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors">
-      {/* Top Bar Contract: Exactly 3 zones separated by gap-8 */}
-      <header className="sticky top-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm border-b border-slate-200 dark:border-slate-800 transition-colors">
-        <div className="max-w-[1440px] mx-auto px-6 h-16 flex items-center justify-between gap-8">
-          {/* Zone 1: Single text element wordmark */}
-          <a
-            href="#peta-nasional"
-            onClick={(e) => {
-              e.preventDefault();
-              handleResetAll();
-            }}
-            className="font-display text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap shrink-0"
-          >
-            Auto <span className="text-blue-600 dark:text-blue-400">HeatMap</span>
-          </a>
-
-          {/* Zone 2: Concise single-line nav links */}
-          <nav className="hidden sm:flex items-center gap-5 lg:gap-7 text-sm font-medium text-slate-600 dark:text-slate-300">
+      {/* Top Bar Contract: Exactly 3 zones separated by gap-8 (hidden in Looker Embed Mode) */}
+      {!isEmbedMode && (
+        <header className="sticky top-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm border-b border-slate-200 dark:border-slate-800 transition-colors">
+          <div className="max-w-[1440px] mx-auto px-6 h-16 flex items-center justify-between gap-8">
+            {/* Zone 1: Single text element wordmark */}
             <a
               href="#peta-nasional"
-              className="hover:text-slate-900 dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
+              onClick={(e) => {
+                e.preventDefault();
+                handleResetAll();
+              }}
+              className="font-display text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap shrink-0"
             >
-              Peta
+              Auto <span className="text-blue-600 dark:text-blue-400">HeatMap</span>
             </a>
-            <a
-              href="#kategori-merek"
-              className="hover:text-slate-900 dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
-            >
-              Merek &amp; Model
-            </a>
-            <a
-              href="#tren-kuartal"
-              className="hover:text-slate-900 dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
-            >
-              Grafik
-            </a>
-            <a
-              href="#tabel-penjualan"
-              className="hover:text-slate-900 dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
-            >
-              Tabel
-            </a>
-          </nav>
 
-          {/* Zone 3: 1 primary action */}
-          <div className="shrink-0">
-            <ExportFormatMenu
-              mode="export"
-              variant="primary"
-              label="Ekspor Data"
-              onSelectFormat={handleExportData}
-              onCopyClipboard={handleCopySpreadsheet}
-              align="right"
-            />
-          </div>
-        </div>
-      </header>
-
-      {/* Main Workspace */}
-      <main className="flex-1 max-w-[1440px] w-full mx-auto px-6 py-6 space-y-6">
-        {/* Workspace Header + Theme & Spreadsheet Template Actions */}
-        <section id="peta-nasional" className="space-y-4">
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                Analitik Penjualan Otomotif Nasional ·{' '}
-                {customRecords ? 'Data Kustom Aktif' : 'Data Pasar 2026'} · {INDONESIA_PROVINCES.length} Provinsi ·{' '}
-                {INDONESIA_CITIES.length} Kota/Kabupaten
-              </p>
-              <h1 className="text-2xl sm:text-[28px] font-bold tracking-tight text-slate-900 dark:text-slate-100 mt-1 text-balance">
-                Dashboard Penjualan Mobil — {regionTitle}
-              </h1>
-            </div>
-
-            {/* Theme Toggle + Template & Import Controls */}
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => setIsDark((prev) => !prev)}
-                aria-label={isDark ? 'Aktifkan mode terang' : 'Aktifkan mode gelap'}
-                className="inline-flex items-center gap-1.5 h-9 px-3 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            {/* Zone 2: Concise single-line nav links */}
+            <nav className="hidden sm:flex items-center gap-5 lg:gap-7 text-sm font-medium text-slate-600 dark:text-slate-300">
+              <a
+                href="#peta-nasional"
+                className="hover:text-slate-900 dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
               >
-                <AnimatePresence mode="wait" initial={false}>
-                  {isDark ? (
-                    <motion.span
-                      key="sun"
-                      initial={{ rotate: -60, opacity: 0 }}
-                      animate={{ rotate: 0, opacity: 1 }}
-                      exit={{ rotate: 60, opacity: 0 }}
-                      transition={{ duration: 0.18 }}
-                      className="inline-flex items-center gap-1.5"
-                    >
-                      <Sun className="w-3.5 h-3.5 text-amber-400" />
-                      <span>Terang</span>
-                    </motion.span>
-                  ) : (
-                    <motion.span
-                      key="moon"
-                      initial={{ rotate: 60, opacity: 0 }}
-                      animate={{ rotate: 0, opacity: 1 }}
-                      exit={{ rotate: -60, opacity: 0 }}
-                      transition={{ duration: 0.18 }}
-                      className="inline-flex items-center gap-1.5"
-                    >
-                      <Moon className="w-3.5 h-3.5 text-slate-600" />
-                      <span>Gelap</span>
-                    </motion.span>
-                  )}
-                </AnimatePresence>
-              </button>
+                Peta
+              </a>
+              <a
+                href="#kategori-merek"
+                className="hover:text-slate-900 dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
+              >
+                Merek &amp; Model
+              </a>
+              <a
+                href="#tren-kuartal"
+                className="hover:text-slate-900 dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
+              >
+                Grafik
+              </a>
+              <a
+                href="#tabel-penjualan"
+                className="hover:text-slate-900 dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
+              >
+                Tabel
+              </a>
+            </nav>
 
+            {/* Zone 3: 1 primary action */}
+            <div className="shrink-0">
               <ExportFormatMenu
-                mode="template"
-                variant="secondary"
-                label="Template"
-                onSelectFormat={handleDownloadTemplate}
+                mode="export"
+                variant="primary"
+                label="Ekspor Data"
+                onSelectFormat={handleExportData}
+                onCopyClipboard={handleCopySpreadsheet}
+                onOpenLooker={() => setLookerModalOpen(true)}
                 align="right"
               />
-
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".xlsx,.xls,.ods,.csv"
-                onChange={handleFileUpload}
-                className="hidden"
-                aria-label="Impor file Excel atau Spreadsheet"
-              />
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                aria-label="Impor file Excel atau Spreadsheet"
-                className="inline-flex items-center gap-1.5 h-9 px-3 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <Upload className="w-3.5 h-3.5 text-slate-600 dark:text-slate-400" />
-                <span>Impor Data</span>
-              </button>
-
-              {customRecords && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCustomRecords(null);
-                    setUploadNotice(null);
-                    handleResetAll();
-                  }}
-                  className="inline-flex items-center gap-1.5 h-9 px-3 text-xs font-medium text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 hover:bg-amber-100 dark:hover:bg-amber-900/60 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Data Simulasi</span>
-                </button>
-              )}
             </div>
           </div>
+        </header>
+      )}
+
+      {/* Main Workspace */}
+      <main
+        className={`flex-1 max-w-[1440px] w-full mx-auto space-y-6 ${
+          isEmbedMode ? 'px-3 sm:px-4 py-3 sm:py-4' : 'px-6 py-6'
+        }`}
+      >
+        {/* Workspace Header + Theme & Spreadsheet Template Actions */}
+        <section id="peta-nasional" className="space-y-4">
+          {!isEmbedMode && (
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                  Analitik Penjualan Otomotif Nasional ·{' '}
+                  {customRecords ? 'Data Kustom Aktif' : 'Data Pasar 2026'} · {INDONESIA_PROVINCES.length} Provinsi ·{' '}
+                  {INDONESIA_CITIES.length} Kota/Kabupaten
+                </p>
+                <h1 className="text-2xl sm:text-[28px] font-bold tracking-tight text-slate-900 dark:text-slate-100 mt-1 text-balance">
+                  Dashboard Penjualan Mobil — {regionTitle}
+                </h1>
+              </div>
+
+              {/* Theme Toggle + Template & Import Controls */}
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setIsDark((prev) => !prev)}
+                  aria-label={isDark ? 'Aktifkan mode terang' : 'Aktifkan mode gelap'}
+                  className="inline-flex items-center gap-1.5 h-9 px-3 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <AnimatePresence mode="wait" initial={false}>
+                    {isDark ? (
+                      <motion.span
+                        key="sun"
+                        initial={{ rotate: -60, opacity: 0 }}
+                        animate={{ rotate: 0, opacity: 1 }}
+                        exit={{ rotate: 60, opacity: 0 }}
+                        transition={{ duration: 0.18 }}
+                        className="inline-flex items-center gap-1.5"
+                      >
+                        <Sun className="w-3.5 h-3.5 text-amber-400" />
+                        <span>Terang</span>
+                      </motion.span>
+                    ) : (
+                      <motion.span
+                        key="moon"
+                        initial={{ rotate: 60, opacity: 0 }}
+                        animate={{ rotate: 0, opacity: 1 }}
+                        exit={{ rotate: -60, opacity: 0 }}
+                        transition={{ duration: 0.18 }}
+                        className="inline-flex items-center gap-1.5"
+                      >
+                        <Moon className="w-3.5 h-3.5 text-slate-600" />
+                        <span>Gelap</span>
+                      </motion.span>
+                    )}
+                  </AnimatePresence>
+                </button>
+
+                <ExportFormatMenu
+                  mode="template"
+                  variant="secondary"
+                  label="Template"
+                  onSelectFormat={handleDownloadTemplate}
+                  align="right"
+                />
+
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".xlsx,.xls,.ods,.csv"
+                  onChange={handleFileUpload}
+                  className="hidden"
+                  aria-label="Impor file Excel atau Spreadsheet"
+                />
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  aria-label="Impor file Excel atau Spreadsheet"
+                  className="inline-flex items-center gap-1.5 h-9 px-3 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <Upload className="w-3.5 h-3.5 text-slate-600 dark:text-slate-400" />
+                  <span>Impor Data</span>
+                </button>
+
+                {customRecords && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCustomRecords(null);
+                      setUploadNotice(null);
+                      handleResetAll();
+                    }}
+                    className="inline-flex items-center gap-1.5 h-9 px-3 text-xs font-medium text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 hover:bg-amber-100 dark:hover:bg-amber-900/60 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Data Simulasi</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
 
           <AnimatePresence>
             {uploadNotice && (
@@ -1336,18 +1395,37 @@ export default function App() {
           onExportData={handleExportData}
           onCopySpreadsheet={handleCopySpreadsheet}
           onDownloadTemplate={handleDownloadTemplate}
+          onOpenLooker={() => setLookerModalOpen(true)}
         />
       </main>
 
-      {/* Quiet Editorial Footer */}
-      <footer className="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 mt-10 transition-colors">
-        <div className="max-w-[1440px] mx-auto px-6 py-4 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-500 dark:text-slate-400">
-          <span>Auto HeatMap · Analitik Pasar Otomotif Indonesia (MPV, SUV, Sedan)</span>
-          <span>
-            {INDONESIA_PROVINCES.length} Provinsi · {INDONESIA_CITIES.length} Kota/Kabupaten · Ekspor &amp; Template Excel / Spreadsheet (.xlsx, .ods, .csv)
-          </span>
-        </div>
-      </footer>
+      {/* Quiet Editorial Footer (hidden in Looker Embed Mode) */}
+      {!isEmbedMode && (
+        <footer className="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 mt-10 transition-colors">
+          <div className="max-w-[1440px] mx-auto px-6 py-4 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-500 dark:text-slate-400">
+            <span>Auto HeatMap · Analitik Pasar Otomotif Indonesia (MPV, SUV, Sedan)</span>
+            <span>
+              {INDONESIA_PROVINCES.length} Provinsi · {INDONESIA_CITIES.length} Kota/Kabupaten · Excel, Spreadsheet &amp; Looker Studio
+            </span>
+          </div>
+        </footer>
+      )}
+
+      {/* Looker / Looker Studio Integration Dialog */}
+      <LookerIntegrationModal
+        open={lookerModalOpen}
+        onClose={() => setLookerModalOpen(false)}
+        recordCount={fullyScopedRecords.length}
+        regionTitle={regionTitle}
+        isDark={isDark}
+        selectedCategory={selectedCategory}
+        selectedQuarter={selectedQuarter}
+        selectedBrand={selectedBrand}
+        selectedPriceTier={selectedPriceTier}
+        selectedProvinceId={selectedProvinceId}
+        onDownloadLookerCsv={handleDownloadLookerCsv}
+        onDownloadLookML={handleDownloadLookML}
+      />
       </div>
     </MotionConfig>
   );

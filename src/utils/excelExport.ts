@@ -234,6 +234,158 @@ export function exportSalesToExcel(
   exportSalesData(records, scopeLabel, scopeSlug, 'xlsx');
 }
 
+const QUARTER_DATE_MAP: Record<'Q1' | 'Q2' | 'Q3' | 'Q4', string> = {
+  Q1: '2026-01-01',
+  Q2: '2026-04-01',
+  Q3: '2026-07-01',
+  Q4: '2026-10-01',
+};
+
+export function exportForLookerStudio(records: SalesRecord[], scopeSlug: string): number {
+  const provinceMap = new Map(INDONESIA_PROVINCES.map((p) => [p.id, p]));
+  const cityMap = new Map(INDONESIA_CITIES.map((c) => [c.id, c]));
+  const tierLabelMap = new Map(PRICE_TIERS.map((t) => [t.id, t.label]));
+
+  const rows = records.map((r) => {
+    const prov = provinceMap.get(r.provinceId);
+    const city = cityMap.get(r.cityId);
+    const lat = city?.lat ?? 0;
+    const lng = city?.lng ?? 0;
+    const otrIdr = Math.round(r.unitPriceJuta * 1_000_000);
+    const totalRevenueIdr = Math.round(r.revenueMiliar * 1_000_000_000);
+
+    return {
+      Date: QUARTER_DATE_MAP[r.quarter],
+      Quarter: `2026-${r.quarter}`,
+      Country: 'Indonesia',
+      Island_Group: prov?.islandGroup ?? 'Lainnya',
+      Province_ISO: r.provinceId,
+      Province: r.provinceName,
+      City: r.cityName,
+      Latitude: lat,
+      Longitude: lng,
+      Lat_Lng: `${lat},${lng}`,
+      Category: r.category,
+      Brand: r.brand,
+      Model: r.modelName,
+      Price_Tier: tierLabelMap.get(r.priceTier) ?? r.priceTier,
+      Units_Sold: r.units,
+      OTR_Price_IDR: otrIdr,
+      Total_Revenue_IDR: totalRevenueIdr,
+      YoY_Growth_Rate: Number((r.yoyGrowth / 100).toFixed(4)),
+    };
+  });
+
+  if (rows.length === 0) return 0;
+
+  const ws = XLSX.utils.json_to_sheet(rows);
+  const csvText = XLSX.utils.sheet_to_csv(ws);
+  triggerUtf8BlobDownload(
+    csvText,
+    `auto-heatmap-looker-studio-${scopeSlug}-2026.csv`,
+    'text/csv'
+  );
+  return rows.length;
+}
+
+export function downloadLookMLView(): void {
+  const lkml = `view: auto_heatmap_sales {
+  sql_table_name: \`your_project.your_dataset.auto_heatmap_sales\` ;;
+
+  dimension_group: period {
+    type: time
+    timeframes: [raw, date, quarter, year]
+    convert_tz: no
+    datatype: date
+    sql: \${TABLE}.Date ;;
+  }
+
+  dimension: quarter_label {
+    type: string
+    sql: \${TABLE}.Quarter ;;
+  }
+
+  dimension: country {
+    type: string
+    map_layer_name: countries
+    sql: \${TABLE}.Country ;;
+  }
+
+  dimension: island_group {
+    type: string
+    sql: \${TABLE}.Island_Group ;;
+  }
+
+  dimension: province_iso {
+    type: string
+    sql: \${TABLE}.Province_ISO ;;
+  }
+
+  dimension: province {
+    type: string
+    sql: \${TABLE}.Province ;;
+  }
+
+  dimension: city {
+    type: string
+    sql: \${TABLE}.City ;;
+  }
+
+  dimension: location {
+    type: location
+    sql_latitude: \${TABLE}.Latitude ;;
+    sql_longitude: \${TABLE}.Longitude ;;
+  }
+
+  dimension: category {
+    type: string
+    sql: \${TABLE}.Category ;;
+  }
+
+  dimension: brand {
+    type: string
+    sql: \${TABLE}.Brand ;;
+  }
+
+  dimension: model {
+    type: string
+    sql: \${TABLE}.Model ;;
+  }
+
+  dimension: price_tier {
+    type: string
+    sql: \${TABLE}.Price_Tier ;;
+  }
+
+  measure: total_units_sold {
+    type: sum
+    sql: \${TABLE}.Units_Sold ;;
+    value_format_name: decimal_0
+  }
+
+  measure: total_revenue_idr {
+    type: sum
+    sql: \${TABLE}.Total_Revenue_IDR ;;
+    value_format: "\\"Rp \\"#,##0"
+  }
+
+  measure: avg_otr_price_idr {
+    type: number
+    sql: SAFE_DIVIDE(\${total_revenue_idr}, \${total_units_sold}) ;;
+    value_format: "\\"Rp \\"#,##0"
+  }
+
+  measure: avg_yoy_growth {
+    type: average
+    sql: \${TABLE}.YoY_Growth_Rate ;;
+    value_format_name: percent_1
+  }
+}
+`;
+
+  triggerUtf8BlobDownload(lkml, 'auto_heatmap_sales.view.lkml', 'text/plain');
+}
+
 export async function copySalesForSpreadsheet(
   records: SalesRecord[],
   scopeLabel: string

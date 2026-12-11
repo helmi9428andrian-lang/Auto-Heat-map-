@@ -16,6 +16,7 @@ interface SalesDataTableProps {
   onExportData: (format: ExportFormat) => void;
   onCopySpreadsheet: () => void;
   onDownloadTemplate: (format: ExportFormat) => void;
+  onOpenLooker?: () => void;
 }
 
 type SortField = 'units' | 'avgPriceJuta' | 'revenueMiliar' | 'yoyGrowth' | 'modelName' | 'cityName';
@@ -29,6 +30,7 @@ export const SalesDataTable: React.FC<SalesDataTableProps> = ({
   onExportData,
   onCopySpreadsheet,
   onDownloadTemplate,
+  onOpenLooker,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [sortField, setSortField] = useState<SortField>('units');
@@ -205,6 +207,7 @@ export const SalesDataTable: React.FC<SalesDataTableProps> = ({
             label="Ekspor Excel / Spreadsheet"
             onSelectFormat={onExportData}
             onCopyClipboard={onCopySpreadsheet}
+            onOpenLooker={onOpenLooker}
             align="right"
           />
         </div>
