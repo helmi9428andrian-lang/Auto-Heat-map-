@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Auto HeatMap — Analitik Penjualan Mobil Indonesia</title>
+    <meta
+      name="description"
+      content="Eksplorasi peta panas penjualan mobil MPV, SUV, dan Sedan di 34 provinsi dan 190+ kota Indonesia lengkap dengan harga OTR, grafik tren, dan ekspor Excel atau Spreadsheet."
+    />
+    <meta name="robots" content="index, follow" />
+    <meta name="theme-color" content="#f8fafc" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#020617" media="(prefers-color-scheme: dark)" />
+    <link rel="manifest" href="/site.webmanifest" />
+
+    <!-- OpenGraph Social Card -->
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="id_ID" />
+    <meta property="og:site_name" content="Auto HeatMap" />
+    <meta property="og:title" content="Auto HeatMap — Analitik Penjualan Mobil Indonesia" />
+    <meta
+      property="og:description"
+      content="Eksplorasi peta panas penjualan mobil MPV, SUV, dan Sedan di 34 provinsi dan 190+ kota Indonesia lengkap dengan harga OTR, grafik tren, dan ekspor Excel atau Spreadsheet."
+    />
+
+    <!-- Twitter / X Social Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Auto HeatMap — Analitik Penjualan Mobil Indonesia" />
+    <meta
+      name="twitter:description"
+      content="Eksplorasi peta panas penjualan mobil MPV, SUV, dan Sedan di 34 provinsi dan 190+ kota Indonesia lengkap dengan harga OTR, grafik tren, dan ekspor Excel atau Spreadsheet."
+    />
+
+    <!-- Schema.org Structured Data -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "Auto HeatMap",
+        "alternateName": "Auto HeatMap Indonesia",
+        "applicationCategory": "BusinessApplication",
+        "operatingSystem": "All",
+        "inLanguage": "id",
+        "description": "Dashboard interaktif peta panas penjualan mobil seluruh Indonesia per provinsi dan kota berdasarkan kategori MPV, SUV, Sedan, merek, model, serta segmen harga OTR dengan dukungan ekspor Excel dan Spreadsheet.",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "IDR"
+        }
+      }
+    </script>
+
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
+
+    <!-- Canonical URL & Theme Pre-Paint Initialization -->
+    <script>
+      (function () {
+        try {
+          var currentUrl = window.location.origin + window.location.pathname;
+          var canonical = document.createElement('link');
+          canonical.rel = 'canonical';
+          canonical.href = currentUrl;
+          document.head.appendChild(canonical);
+
+          var ogUrl = document.createElement('meta');
+          ogUrl.setAttribute('property', 'og:url');
+          ogUrl.content = currentUrl;
+          document.head.appendChild(ogUrl);
+
+          var saved = localStorage.getItem('auto-heatmap-theme') || localStorage.getItem('nusantara-auto-theme');
+          if (saved === 'dark' || (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+            document.documentElement.classList.add('dark');
+          }
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body class="bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 antialiased selection:bg-blue-100 dark:selection:bg-blue-900/60 selection:text-blue-900 dark:selection:text-blue-100 transition-colors duration-200">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -1,0 +1,10 @@
+{
+  "name": "Auto HeatMap — Analitik Penjualan Mobil Indonesia",
+  "short_name": "Auto HeatMap",
+  "description": "Peta panas interaktif penjualan mobil MPV, SUV, dan Sedan di 34 provinsi dan 190+ kota Indonesia dengan harga OTR dan ekspor Excel/Spreadsheet.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#1d4ed8",
+  "lang": "id"
+}

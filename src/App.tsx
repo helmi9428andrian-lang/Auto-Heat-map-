@@ -1,0 +1,1167 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { motion } from 'motion/react';
+import {
+  Upload,
+  RotateCcw,
+  ArrowUpRight,
+  ArrowDownRight,
+  Moon,
+  Sun,
+} from 'lucide-react';
+import { AUTOMOTIVE_MODELS, CAR_CATEGORIES, CATEGORY_COLORS, PRICE_TIERS, formatPriceJuta } from './data/automotiveCatalog';
+import { INDONESIA_CITIES, INDONESIA_PROVINCES } from './data/indonesiaRegions';
+import {
+  SALES_DATASET,
+  filterSalesRecords,
+  formatRevenueTriliun,
+  formatUnits,
+} from './data/salesDataGenerator';
+import {
+  ExportFormat,
+  copySalesForSpreadsheet,
+  downloadTemplateFile,
+  exportSalesData,
+  parseUploadedSpreadsheetFile,
+} from './utils/excelExport';
+import { CarCategory, PriceTierFilter, QuarterFilter, SalesRecord } from './types/sales';
+import { CitySummary, IndonesiaMap, ProvinceSummary } from './components/IndonesiaMap';
+import { HierarchyPanel } from './components/HierarchyPanel';
+import { VisualInsightsSection } from './components/VisualInsightsSection';
+import { SalesDataTable } from './components/SalesDataTable';
+import { ExportFormatMenu } from './components/ExportFormatMenu';
+
+export default function App() {
+  const [selectedCategory, setSelectedCategory] = useState<CarCategory | 'ALL'>('ALL');
+  const [selectedBrand, setSelectedBrand] = useState<string | 'ALL'>('ALL');
+  const [selectedModelId, setSelectedModelId] = useState<string | 'ALL'>('ALL');
+  const [selectedQuarter, setSelectedQuarter] = useState<QuarterFilter>('ALL');
+  const [selectedPriceTier, setSelectedPriceTier] = useState<PriceTierFilter>('ALL');
+  const [selectedProvinceId, setSelectedProvinceId] = useState<string | null>(null);
+  const [selectedCityId, setSelectedCityId] = useState<string | null>(null);
+
+  const [customRecords, setCustomRecords] = useState<SalesRecord[] | null>(null);
+  const [uploadNotice, setUploadNotice] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const [isDark, setIsDark] = useState<boolean>(() => {
+    if (typeof document !== 'undefined') {
+      return document.documentElement.classList.contains('dark');
+    }
+    return false;
+  });
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', isDark);
+    try {
+      localStorage.setItem('auto-heatmap-theme', isDark ? 'dark' : 'light');
+    } catch {
+      // ignore storage errors
+    }
+  }, [isDark]);
+
+  const activeDataset = customRecords ?? SALES_DATASET;
+
+  // Available brands based on selectedCategory and activeDataset
+  const availableBrands = useMemo(() => {
+    const brands = new Set<string>();
+    for (const m of AUTOMOTIVE_MODELS) {
+      if (selectedCategory === 'ALL' || m.category === selectedCategory) {
+        brands.add(m.brand);
+      }
+    }
+    if (customRecords) {
+      for (const r of customRecords) {
+        if (selectedCategory === 'ALL' || r.category === selectedCategory) {
+          brands.add(r.brand);
+        }
+      }
+    }
+    return Array.from(brands).sort((a, b) => a.localeCompare(b));
+  }, [selectedCategory, customRecords]);
+
+  // Available models based on selectedCategory and selectedBrand
+  const availableModels = useMemo(() => {
+    const map = new Map<string, { id: string; name: string; brand: string; category: CarCategory }>();
+    for (const m of AUTOMOTIVE_MODELS) {
+      if (selectedCategory !== 'ALL' && m.category !== selectedCategory) continue;
+      if (selectedBrand !== 'ALL' && m.brand !== selectedBrand) continue;
+      map.set(m.id, m);
+    }
+    if (customRecords) {
+      for (const r of customRecords) {
+        if (selectedCategory !== 'ALL' && r.category !== selectedCategory) continue;
+        if (selectedBrand !== 'ALL' && r.brand !== selectedBrand) continue;
+        if (!map.has(r.modelId)) {
+          map.set(r.modelId, {
+            id: r.modelId,
+            name: r.modelName,
+            brand: r.brand,
+            category: r.category,
+          });
+        }
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
+  }, [selectedCategory, selectedBrand, customRecords]);
+
+  // Cities inside selectedProvince
+  const provinceCities = useMemo(() => {
+    if (!selectedProvinceId) return [];
+    return INDONESIA_CITIES.filter((c) => c.provinceId === selectedProvinceId);
+  }, [selectedProvinceId]);
+
+  // Records filtered by category/brand/model/quarter/priceTier (all regions)
+  const mapScopedRecords = useMemo(() => {
+    return filterSalesRecords(activeDataset, {
+      category: selectedCategory,
+      brand: selectedBrand,
+      modelId: selectedModelId,
+      quarter: selectedQuarter,
+      priceTier: selectedPriceTier,
+    });
+  }, [activeDataset, selectedCategory, selectedBrand, selectedModelId, selectedQuarter, selectedPriceTier]);
+
+  // Records filtered by ALL active criteria
+  const fullyScopedRecords = useMemo(() => {
+    return filterSalesRecords(activeDataset, {
+      category: selectedCategory,
+      brand: selectedBrand,
+      modelId: selectedModelId,
+      quarter: selectedQuarter,
+      priceTier: selectedPriceTier,
+      provinceId: selectedProvinceId,
+      cityId: selectedCityId,
+    });
+  }, [
+    activeDataset,
+    selectedCategory,
+    selectedBrand,
+    selectedModelId,
+    selectedQuarter,
+    selectedPriceTier,
+    selectedProvinceId,
+    selectedCityId,
+  ]);
+
+  // Records for Category Breakdown
+  const categoryBreakdownRecords = useMemo(() => {
+    return filterSalesRecords(
+      activeDataset,
+      {
+        brand: selectedBrand,
+        modelId: selectedModelId,
+        quarter: selectedQuarter,
+        priceTier: selectedPriceTier,
+        provinceId: selectedProvinceId,
+        cityId: selectedCityId,
+      },
+      { ignoreCategory: true }
+    );
+  }, [activeDataset, selectedBrand, selectedModelId, selectedQuarter, selectedPriceTier, selectedProvinceId, selectedCityId]);
+
+  // Records for Brand Share Pie Chart (ignores brand/model filter so all brands remain comparable)
+  const brandBreakdownRecords = useMemo(() => {
+    return filterSalesRecords(
+      activeDataset,
+      {
+        category: selectedCategory,
+        quarter: selectedQuarter,
+        priceTier: selectedPriceTier,
+        provinceId: selectedProvinceId,
+        cityId: selectedCityId,
+      },
+      { ignoreBrand: true }
+    );
+  }, [activeDataset, selectedCategory, selectedQuarter, selectedPriceTier, selectedProvinceId, selectedCityId]);
+
+  // Records for Price Tier Pie Chart (ignores priceTier filter so all price tiers stay comparable)
+  const priceBreakdownRecords = useMemo(() => {
+    return filterSalesRecords(
+      activeDataset,
+      {
+        category: selectedCategory,
+        brand: selectedBrand,
+        modelId: selectedModelId,
+        quarter: selectedQuarter,
+        provinceId: selectedProvinceId,
+        cityId: selectedCityId,
+      },
+      { ignorePriceTier: true }
+    );
+  }, [
+    activeDataset,
+    selectedCategory,
+    selectedBrand,
+    selectedModelId,
+    selectedQuarter,
+    selectedProvinceId,
+    selectedCityId,
+  ]);
+
+  // Records for Quarterly Trend
+  const quarterlyScopedRecords = useMemo(() => {
+    return filterSalesRecords(activeDataset, {
+      category: selectedCategory,
+      brand: selectedBrand,
+      modelId: selectedModelId,
+      priceTier: selectedPriceTier,
+      provinceId: selectedProvinceId,
+      cityId: selectedCityId,
+    });
+  }, [activeDataset, selectedCategory, selectedBrand, selectedModelId, selectedPriceTier, selectedProvinceId, selectedCityId]);
+
+  // Aggregate per-province summaries
+  const provinceSummaries = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        provinceId: string;
+        provinceName: string;
+        units: number;
+        revenueMiliar: number;
+        weightedYoySum: number;
+        categoryUnits: Record<CarCategory, number>;
+        modelUnits: Map<string, { brand: string; modelName: string; units: number }>;
+      }
+    >();
+
+    for (const r of mapScopedRecords) {
+      let entry = map.get(r.provinceId);
+      if (!entry) {
+        entry = {
+          provinceId: r.provinceId,
+          provinceName: r.provinceName,
+          units: 0,
+          revenueMiliar: 0,
+          weightedYoySum: 0,
+          categoryUnits: { MPV: 0, SUV: 0, Sedan: 0 },
+          modelUnits: new Map(),
+        };
+        map.set(r.provinceId, entry);
+      }
+      entry.units += r.units;
+      entry.revenueMiliar += r.revenueMiliar;
+      entry.weightedYoySum += r.yoyGrowth * r.units;
+      entry.categoryUnits[r.category] += r.units;
+
+      const mCurr = entry.modelUnits.get(r.modelId) ?? {
+        brand: r.brand,
+        modelName: r.modelName,
+        units: 0,
+      };
+      mCurr.units += r.units;
+      entry.modelUnits.set(r.modelId, mCurr);
+    }
+
+    const result = new Map<string, ProvinceSummary>();
+    map.forEach((v, k) => {
+      const topCat = (['MPV', 'SUV', 'Sedan'] as CarCategory[]).sort(
+        (a, b) => v.categoryUnits[b] - v.categoryUnits[a]
+      )[0];
+      let topModel = { brand: '-', modelName: '-', units: 0 };
+      v.modelUnits.forEach((m) => {
+        if (m.units > topModel.units) topModel = m;
+      });
+      result.set(k, {
+        provinceId: v.provinceId,
+        provinceName: v.provinceName,
+        units: v.units,
+        revenueMiliar: v.revenueMiliar,
+        avgPriceJuta: v.units > 0 ? (v.revenueMiliar * 1000) / v.units : 0,
+        yoyGrowth: v.units > 0 ? v.weightedYoySum / v.units : 0,
+        topCategory: topCat,
+        topBrand: topModel.brand,
+        topModel: topModel.modelName,
+      });
+    });
+
+    return result;
+  }, [mapScopedRecords]);
+
+  // Aggregate per-city summaries
+  const citySummaries = useMemo(() => {
+    const cityMetaMap = new Map(INDONESIA_CITIES.map((c) => [c.id, c]));
+    const map = new Map<
+      string,
+      {
+        cityId: string;
+        cityName: string;
+        provinceId: string;
+        units: number;
+        revenueMiliar: number;
+        weightedYoySum: number;
+        modelUnits: Map<string, { brand: string; modelName: string; units: number }>;
+      }
+    >();
+
+    for (const r of mapScopedRecords) {
+      let entry = map.get(r.cityId);
+      if (!entry) {
+        entry = {
+          cityId: r.cityId,
+          cityName: r.cityName,
+          provinceId: r.provinceId,
+          units: 0,
+          revenueMiliar: 0,
+          weightedYoySum: 0,
+          modelUnits: new Map(),
+        };
+        map.set(r.cityId, entry);
+      }
+      entry.units += r.units;
+      entry.revenueMiliar += r.revenueMiliar;
+      entry.weightedYoySum += r.yoyGrowth * r.units;
+
+      const mCurr = entry.modelUnits.get(r.modelId) ?? {
+        brand: r.brand,
+        modelName: r.modelName,
+        units: 0,
+      };
+      mCurr.units += r.units;
+      entry.modelUnits.set(r.modelId, mCurr);
+    }
+
+    const result = new Map<string, CitySummary>();
+    map.forEach((v, k) => {
+      const meta = cityMetaMap.get(k);
+      if (!meta) return;
+      let topModel = { brand: '-', modelName: '-', units: 0 };
+      v.modelUnits.forEach((m) => {
+        if (m.units > topModel.units) topModel = m;
+      });
+      result.set(k, {
+        cityId: v.cityId,
+        cityName: v.cityName,
+        provinceId: v.provinceId,
+        lat: meta.lat,
+        lng: meta.lng,
+        isCapital: meta.isCapital,
+        units: v.units,
+        revenueMiliar: v.revenueMiliar,
+        avgPriceJuta: v.units > 0 ? (v.revenueMiliar * 1000) / v.units : 0,
+        yoyGrowth: v.units > 0 ? v.weightedYoySum / v.units : 0,
+        topBrand: topModel.brand,
+        topModel: topModel.modelName,
+      });
+    });
+
+    return result;
+  }, [mapScopedRecords]);
+
+  // Compute KPI metrics + embedded micro-chart summaries
+  const kpis = useMemo(() => {
+    let units = 0;
+    let revenueMiliar = 0;
+    let weightedYoySum = 0;
+    let minPriceJuta = Number.POSITIVE_INFINITY;
+    let maxPriceJuta = 0;
+    const catTotals: Record<CarCategory, number> = { MPV: 0, SUV: 0, Sedan: 0 };
+    const quarterRev: Record<'Q1' | 'Q2' | 'Q3' | 'Q4', number> = { Q1: 0, Q2: 0, Q3: 0, Q4: 0 };
+    const modelUnits = new Map<
+      string,
+      { label: string; brand: string; category: CarCategory; units: number; revenueMiliar: number }
+    >();
+    const activeCities = new Set<string>();
+    const activeProvinces = new Set<string>();
+
+    for (const r of fullyScopedRecords) {
+      units += r.units;
+      revenueMiliar += r.revenueMiliar;
+      weightedYoySum += r.yoyGrowth * r.units;
+      if (r.unitPriceJuta > 0) {
+        if (r.unitPriceJuta < minPriceJuta) minPriceJuta = r.unitPriceJuta;
+        if (r.unitPriceJuta > maxPriceJuta) maxPriceJuta = r.unitPriceJuta;
+      }
+      catTotals[r.category] += r.units;
+      quarterRev[r.quarter] += r.revenueMiliar;
+      activeCities.add(r.cityId);
+      activeProvinces.add(r.provinceId);
+
+      const m = modelUnits.get(r.modelId) ?? {
+        label: `${r.brand} ${r.modelName}`,
+        brand: r.brand,
+        category: r.category,
+        units: 0,
+        revenueMiliar: 0,
+      };
+      m.units += r.units;
+      m.revenueMiliar += r.revenueMiliar;
+      modelUnits.set(r.modelId, m);
+    }
+
+    let nationalTotalUnits = 0;
+    for (const r of mapScopedRecords) {
+      nationalTotalUnits += r.units;
+    }
+
+    let topModel = { label: '-', brand: '-', category: 'MPV' as CarCategory, units: 0, revenueMiliar: 0 };
+    modelUnits.forEach((m) => {
+      if (m.units > topModel.units) topModel = m;
+    });
+
+    const avgPriceJuta = units > 0 ? (revenueMiliar * 1000) / units : 0;
+    const topModelAvgPriceJuta = topModel.units > 0 ? (topModel.revenueMiliar * 1000) / topModel.units : 0;
+    const yoyGrowth = units > 0 ? weightedYoySum / units : 0;
+    const regionSharePct = nationalTotalUnits > 0 ? (units / nationalTotalUnits) * 100 : 0;
+    const topModelSharePct = units > 0 ? (topModel.units / units) * 100 : 0;
+
+    const unitDenom = units || 1;
+    const catMix = {
+      MPV: (catTotals.MPV / unitDenom) * 100,
+      SUV: (catTotals.SUV / unitDenom) * 100,
+      Sedan: (catTotals.Sedan / unitDenom) * 100,
+    };
+
+    const revList = (['Q1', 'Q2', 'Q3', 'Q4'] as const).map((q) => ({
+      quarter: q,
+      value: quarterRev[q],
+    }));
+    const maxRev = Math.max(...revList.map((x) => x.value), 1);
+    const quarterSpark = revList.map((x) => ({
+      quarter: x.quarter,
+      pct: (x.value / maxRev) * 100,
+      active: selectedQuarter === 'ALL' || selectedQuarter === x.quarter,
+    }));
+
+    return {
+      units,
+      revenueMiliar,
+      avgPriceJuta,
+      minPriceJuta: Number.isFinite(minPriceJuta) ? minPriceJuta : 0,
+      maxPriceJuta,
+      yoyGrowth,
+      topModel,
+      topModelAvgPriceJuta,
+      topModelSharePct,
+      activeProvinceCount: activeProvinces.size,
+      activeCityCount: activeCities.size,
+      regionSharePct,
+      catMix,
+      quarterSpark,
+    };
+  }, [fullyScopedRecords, mapScopedRecords, selectedQuarter]);
+
+  const selectedProvinceMeta = useMemo(
+    () => INDONESIA_PROVINCES.find((p) => p.id === selectedProvinceId) ?? null,
+    [selectedProvinceId]
+  );
+  const selectedCityMeta = useMemo(
+    () => INDONESIA_CITIES.find((c) => c.id === selectedCityId) ?? null,
+    [selectedCityId]
+  );
+
+  const regionTitle = selectedCityMeta
+    ? selectedCityMeta.name
+    : selectedProvinceMeta
+      ? selectedProvinceMeta.name
+      : 'Seluruh Indonesia';
+
+  const regionSubtitle = selectedCityMeta
+    ? `${selectedProvinceMeta?.name ?? ''} · Fokus Kota / Kabupaten`
+    : selectedProvinceMeta
+      ? `Kepulauan ${selectedProvinceMeta.islandGroup} · ${provinceCities.length} Kota & Kabupaten`
+      : `${INDONESIA_PROVINCES.length} Provinsi · ${INDONESIA_CITIES.length} Kota & Kabupaten`;
+
+  // Handlers
+  const handleCategoryChange = (cat: CarCategory | 'ALL') => {
+    setSelectedCategory(cat);
+    if (cat !== 'ALL') {
+      const validBrand = availableModels.some(
+        (m) => m.category === cat && m.brand === selectedBrand
+      );
+      if (!validBrand) {
+        setSelectedBrand('ALL');
+        setSelectedModelId('ALL');
+      } else if (selectedModelId !== 'ALL') {
+        const validModel = AUTOMOTIVE_MODELS.some(
+          (m) => m.category === cat && m.id === selectedModelId
+        );
+        if (!validModel) setSelectedModelId('ALL');
+      }
+    }
+  };
+
+  const handleBrandChange = (brand: string | 'ALL') => {
+    setSelectedBrand(brand);
+    if (brand !== 'ALL' && selectedModelId !== 'ALL') {
+      const validModel = AUTOMOTIVE_MODELS.some(
+        (m) => m.brand === brand && m.id === selectedModelId
+      );
+      if (!validModel) setSelectedModelId('ALL');
+    }
+  };
+
+  const handleModelChange = (modelId: string | 'ALL', brandHint?: string) => {
+    setSelectedModelId(modelId);
+    if (modelId !== 'ALL') {
+      const model = availableModels.find((m) => m.id === modelId);
+      if (model) {
+        setSelectedBrand(brandHint ?? model.brand);
+        if (selectedCategory !== 'ALL' && selectedCategory !== model.category) {
+          setSelectedCategory(model.category);
+        }
+      }
+    }
+  };
+
+  const handleSelectProvince = (provinceId: string | null) => {
+    setSelectedProvinceId(provinceId);
+    setSelectedCityId(null);
+  };
+
+  const handleSelectProvinceAndCity = (provinceId: string, cityId?: string) => {
+    setSelectedProvinceId(provinceId);
+    setSelectedCityId(cityId ?? null);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleResetAll = () => {
+    setSelectedCategory('ALL');
+    setSelectedBrand('ALL');
+    setSelectedModelId('ALL');
+    setSelectedQuarter('ALL');
+    setSelectedPriceTier('ALL');
+    setSelectedProvinceId(null);
+    setSelectedCityId(null);
+  };
+
+  const hasActiveFilter =
+    selectedCategory !== 'ALL' ||
+    selectedBrand !== 'ALL' ||
+    selectedModelId !== 'ALL' ||
+    selectedQuarter !== 'ALL' ||
+    selectedPriceTier !== 'ALL' ||
+    selectedProvinceId !== null ||
+    selectedCityId !== null;
+
+  const handleExportData = (format: ExportFormat) => {
+    const scopeSlug = selectedCityMeta?.id || selectedProvinceMeta?.id || 'indonesia';
+    exportSalesData(fullyScopedRecords, regionTitle, scopeSlug, format);
+    const label =
+      format === 'xlsx'
+        ? 'Excel (.xlsx)'
+        : format === 'ods'
+          ? 'Spreadsheet OpenDocument (.ods)'
+          : 'Spreadsheet CSV (.csv)';
+    setUploadNotice(`Berhasil mengunduh laporan ${label} untuk cakupan ${regionTitle}.`);
+  };
+
+  const handleCopySpreadsheet = async () => {
+    try {
+      const copiedRows = await copySalesForSpreadsheet(fullyScopedRecords, regionTitle);
+      if (copiedRows === 0) {
+        setUploadNotice('Tidak ada data pada filter aktif untuk disalin ke Spreadsheet.');
+      } else {
+        setUploadNotice(
+          `Berhasil menyalin ${formatUnits(copiedRows)} baris ringkasan wilayah ke clipboard. Tempel langsung (Ctrl+V) di Google Sheets atau Spreadsheet Anda.`
+        );
+      }
+    } catch {
+      setUploadNotice('Gagal menyalin ke clipboard. Gunakan pilihan unduh Spreadsheet (.ods / .csv).');
+    }
+  };
+
+  const handleDownloadTemplate = (format: ExportFormat) => {
+    downloadTemplateFile(format);
+  };
+
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const parsed = await parseUploadedSpreadsheetFile(file);
+      if (parsed.length === 0) {
+        setUploadNotice('File tidak berisi baris valid. Gunakan format sheet Template_Input dari template yang tersedia.');
+      } else {
+        setCustomRecords(parsed);
+        handleResetAll();
+        setUploadNotice(`Berhasil memuat ${formatUnits(parsed.length)} baris data dari ${file.name}.`);
+      }
+    } catch {
+      setUploadNotice('Gagal membaca file. Pastikan file berformat .xlsx, .xls, .ods, atau .csv yang valid.');
+    } finally {
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
+  return (
+    <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors">
+      {/* Top Bar Contract: Exactly 3 zones separated by gap-8 */}
+      <header className="sticky top-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm border-b border-slate-200 dark:border-slate-800 transition-colors">
+        <div className="max-w-[1440px] mx-auto px-6 h-16 flex items-center justify-between gap-8">
+          {/* Zone 1: Single text element wordmark */}
+          <a
+            href="#peta-nasional"
+            onClick={(e) => {
+              e.preventDefault();
+              handleResetAll();
+            }}
+            className="font-display text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap shrink-0"
+          >
+            Auto <span className="text-blue-600 dark:text-blue-400">HeatMap</span>
+          </a>
+
+          {/* Zone 2: Concise single-line nav links */}
+          <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-600 dark:text-slate-300">
+            <a
+              href="#peta-nasional"
+              className="hover:text-slate-900 dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
+            >
+              Peta Nasional
+            </a>
+            <a
+              href="#kategori-merek"
+              className="hover:text-slate-900 dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
+            >
+              Merek &amp; Model
+            </a>
+            <a
+              href="#tren-kuartal"
+              className="hover:text-slate-900 dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
+            >
+              Tren Kuartal
+            </a>
+            <a
+              href="#tabel-penjualan"
+              className="hover:text-slate-900 dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
+            >
+              Tabel &amp; Ekspor
+            </a>
+          </nav>
+
+          {/* Zone 3: 1 primary action */}
+          <div className="shrink-0">
+            <ExportFormatMenu
+              mode="export"
+              variant="primary"
+              label="Ekspor Data"
+              onSelectFormat={handleExportData}
+              onCopyClipboard={handleCopySpreadsheet}
+              align="right"
+            />
+          </div>
+        </div>
+      </header>
+
+      {/* Main Workspace */}
+      <main className="flex-1 max-w-[1440px] w-full mx-auto px-6 py-6 space-y-6">
+        {/* Workspace Header + Theme & Spreadsheet Template Actions */}
+        <section id="peta-nasional" className="space-y-4">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                Analitik Penjualan Otomotif Nasional ·{' '}
+                {customRecords ? 'Data Kustom Aktif' : 'Data Pasar 2026'} · {INDONESIA_PROVINCES.length} Provinsi ·{' '}
+                {INDONESIA_CITIES.length} Kota/Kabupaten
+              </p>
+              <h1 className="text-2xl sm:text-[28px] font-bold tracking-tight text-slate-900 dark:text-slate-100 mt-1 text-balance">
+                Dashboard Penjualan Mobil — {regionTitle}
+              </h1>
+            </div>
+
+            {/* Theme Toggle + Template & Import Controls */}
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setIsDark((prev) => !prev)}
+                aria-label={isDark ? 'Aktifkan mode terang' : 'Aktifkan mode gelap'}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                {isDark ? (
+                  <>
+                    <Sun className="w-3.5 h-3.5 text-amber-400" />
+                    <span>Mode Terang</span>
+                  </>
+                ) : (
+                  <>
+                    <Moon className="w-3.5 h-3.5 text-slate-600" />
+                    <span>Mode Gelap</span>
+                  </>
+                )}
+              </button>
+
+              <ExportFormatMenu
+                mode="template"
+                variant="secondary"
+                label="Unduh Template"
+                onSelectFormat={handleDownloadTemplate}
+                align="right"
+              />
+
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".xlsx,.xls,.ods,.csv"
+                onChange={handleFileUpload}
+                className="hidden"
+                aria-label="Impor file Excel atau Spreadsheet"
+              />
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Upload className="w-3.5 h-3.5 text-slate-600 dark:text-slate-400" />
+                <span>Impor Excel / Spreadsheet</span>
+              </button>
+
+              {customRecords && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCustomRecords(null);
+                    setUploadNotice(null);
+                    handleResetAll();
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 hover:bg-amber-100 dark:hover:bg-amber-900/60 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Pakai Data Simulasi</span>
+                </button>
+              )}
+
+              {hasActiveFilter && (
+                <button
+                  type="button"
+                  onClick={handleResetAll}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Reset Filter</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {uploadNotice && (
+            <div className="flex items-center justify-between gap-4 px-4 py-2.5 text-xs bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 text-blue-900 dark:text-blue-200 rounded-lg">
+              <span>{uploadNotice}</span>
+              <button
+                type="button"
+                onClick={() => setUploadNotice(null)}
+                className="font-medium text-blue-700 dark:text-blue-300 hover:underline cursor-pointer"
+              >
+                Tutup
+              </button>
+            </div>
+          )}
+
+          {/* Interactive Filter Toolbar */}
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 flex flex-wrap items-center gap-3 transition-colors">
+            {/* Segmented Category Filter */}
+            <div className="flex items-center p-1 bg-slate-100 dark:bg-slate-800 rounded-lg border border-slate-200/80 dark:border-slate-700">
+              <button
+                type="button"
+                onClick={() => handleCategoryChange('ALL')}
+                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  selectedCategory === 'ALL'
+                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                }`}
+              >
+                Semua Kategori
+              </button>
+              {CAR_CATEGORIES.map((cat) => (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => handleCategoryChange(cat.id)}
+                  className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    selectedCategory === cat.id
+                      ? 'bg-white dark:bg-slate-900 text-blue-700 dark:text-blue-400 font-semibold shadow-xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                  }`}
+                >
+                  {cat.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="h-6 w-px bg-slate-200 dark:bg-slate-700 hidden sm:block" aria-hidden="true" />
+
+            {/* Brand Selector */}
+            <div className="flex items-center gap-2">
+              <label htmlFor="brand-filter" className="text-xs font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                Merek
+              </label>
+              <select
+                id="brand-filter"
+                value={selectedBrand}
+                onChange={(e) => handleBrandChange(e.target.value)}
+                className="text-xs font-medium text-slate-800 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 cursor-pointer"
+              >
+                <option value="ALL">Semua Merek ({availableBrands.length})</option>
+                {availableBrands.map((b) => (
+                  <option key={b} value={b}>
+                    {b}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Model Selector */}
+            <div className="flex items-center gap-2">
+              <label htmlFor="model-filter" className="text-xs font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                Model
+              </label>
+              <select
+                id="model-filter"
+                value={selectedModelId}
+                onChange={(e) => handleModelChange(e.target.value)}
+                className="text-xs font-medium text-slate-800 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md px-2.5 py-1.5 max-w-[175px] focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 cursor-pointer"
+              >
+                <option value="ALL">Semua Model ({availableModels.length})</option>
+                {availableModels.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.brand} {m.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Price Tier Selector (Indikator Harga OTR) */}
+            <div className="flex items-center gap-2">
+              <label htmlFor="price-filter" className="text-xs font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                Harga OTR
+              </label>
+              <select
+                id="price-filter"
+                value={selectedPriceTier}
+                onChange={(e) => setSelectedPriceTier(e.target.value as PriceTierFilter)}
+                className="text-xs font-medium text-slate-800 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md px-2.5 py-1.5 max-w-[185px] focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 cursor-pointer"
+              >
+                <option value="ALL">Semua Harga OTR</option>
+                {PRICE_TIERS.map((tier) => (
+                  <option key={tier.id} value={tier.id}>
+                    {tier.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Province Quick Selector */}
+            <div className="flex items-center gap-2">
+              <label htmlFor="province-filter" className="text-xs font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                Provinsi
+              </label>
+              <select
+                id="province-filter"
+                value={selectedProvinceId ?? ''}
+                onChange={(e) => handleSelectProvince(e.target.value || null)}
+                className="text-xs font-medium text-slate-800 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md px-2.5 py-1.5 max-w-[180px] focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 cursor-pointer"
+              >
+                <option value="">Seluruh Indonesia ({INDONESIA_PROVINCES.length})</option>
+                {INDONESIA_PROVINCES.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* City Quick Selector */}
+            {selectedProvinceId && (
+              <div className="flex items-center gap-2">
+                <label htmlFor="city-filter" className="text-xs font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                  Kota/Kab
+                </label>
+                <select
+                  id="city-filter"
+                  value={selectedCityId ?? ''}
+                  onChange={(e) => setSelectedCityId(e.target.value || null)}
+                  className="text-xs font-medium text-slate-800 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md px-2.5 py-1.5 max-w-[185px] focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 cursor-pointer"
+                >
+                  <option value="">Semua Kab/Kota ({provinceCities.length})</option>
+                  {provinceCities.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            {/* Quarter Filter */}
+            <div className="ml-auto flex items-center p-1 bg-slate-100 dark:bg-slate-800 rounded-lg border border-slate-200/80 dark:border-slate-700">
+              {(['ALL', 'Q1', 'Q2', 'Q3', 'Q4'] as QuarterFilter[]).map((q) => (
+                <button
+                  key={q}
+                  type="button"
+                  onClick={() => setSelectedQuarter(q)}
+                  className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    selectedQuarter === q
+                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                  }`}
+                >
+                  {q === 'ALL' ? '2026' : q}
+                </button>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* 4-Column Visual Telemetry KPI Strip */}
+        <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {/* KPI 1: Units + Category Ratio Micro-Bar */}
+          <motion.div
+            key={`kpi-units-${regionTitle}-${selectedCategory}-${selectedBrand}-${selectedModelId}-${selectedQuarter}`}
+            initial={{ opacity: 0.75, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.2 }}
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-5 py-4 flex flex-col justify-between transition-colors"
+          >
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                  Total Unit Terjual
+                </span>
+                <span
+                  className={`inline-flex items-center gap-0.5 text-xs font-mono font-semibold tabular-nums ${
+                    kpis.yoyGrowth >= 0
+                      ? 'text-emerald-700 dark:text-emerald-400'
+                      : 'text-red-600 dark:text-red-400'
+                  }`}
+                >
+                  {kpis.yoyGrowth >= 0 ? (
+                    <ArrowUpRight className="w-3.5 h-3.5" />
+                  ) : (
+                    <ArrowDownRight className="w-3.5 h-3.5" />
+                  )}
+                  {kpis.yoyGrowth >= 0 ? '+' : ''}
+                  {kpis.yoyGrowth.toFixed(1)}% YoY
+                </span>
+              </div>
+              <div className="mt-1.5 font-mono text-2xl font-bold text-slate-900 dark:text-slate-100 tabular-nums">
+                {formatUnits(kpis.units)}
+              </div>
+            </div>
+
+            <div className="mt-3 space-y-1.5">
+              <div className="h-1.5 w-full bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden flex gap-px">
+                {kpis.catMix.MPV > 0 && (
+                  <div
+                    style={{ width: `${kpis.catMix.MPV}%`, backgroundColor: CATEGORY_COLORS.MPV }}
+                    className="h-full"
+                  />
+                )}
+                {kpis.catMix.SUV > 0 && (
+                  <div
+                    style={{ width: `${kpis.catMix.SUV}%`, backgroundColor: CATEGORY_COLORS.SUV }}
+                    className="h-full"
+                  />
+                )}
+                {kpis.catMix.Sedan > 0 && (
+                  <div
+                    style={{ width: `${kpis.catMix.Sedan}%`, backgroundColor: CATEGORY_COLORS.Sedan }}
+                    className="h-full"
+                  />
+                )}
+              </div>
+              <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+                <span>MPV {kpis.catMix.MPV.toFixed(0)}%</span>
+                <span>SUV {kpis.catMix.SUV.toFixed(0)}%</span>
+                <span>Sedan {kpis.catMix.Sedan.toFixed(0)}%</span>
+              </div>
+            </div>
+          </motion.div>
+
+          {/* KPI 2: Revenue + Indikator Harga OTR + Q1-Q4 Sparkbars */}
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-5 py-4 flex flex-col justify-between transition-colors">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                  Nilai &amp; Harga OTR Rata-rata
+                </div>
+                <div className="mt-1.5 font-mono text-2xl font-bold text-slate-900 dark:text-slate-100 tabular-nums">
+                  {formatRevenueTriliun(kpis.revenueMiliar)}
+                </div>
+              </div>
+
+              {/* Mini Q1-Q4 Momentum Sparkbars */}
+              <div className="flex items-end gap-1 h-10 pt-1 shrink-0" aria-hidden="true">
+                {kpis.quarterSpark.map((q) => (
+                  <div key={q.quarter} className="flex flex-col items-center gap-0.5 h-full justify-end">
+                    <div
+                      className={`w-2 rounded-xs transition-all ${
+                        q.active
+                          ? 'bg-blue-600 dark:bg-blue-400'
+                          : 'bg-slate-200 dark:bg-slate-700'
+                      }`}
+                      style={{ height: `${Math.max(q.pct * 0.72, 16)}%` }}
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="mt-3 flex items-center justify-between gap-2 text-xs tabular-nums">
+              <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-400">
+                Ø {formatPriceJuta(kpis.avgPriceJuta)} / unit
+              </span>
+              <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                {kpis.minPriceJuta > 0
+                  ? `${formatPriceJuta(kpis.minPriceJuta)}–${formatPriceJuta(kpis.maxPriceJuta)}`
+                  : 'Q1–Q4'}
+              </span>
+            </div>
+          </div>
+
+          {/* KPI 3: Top Model + Price & Share Gauge Bar */}
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-5 py-4 flex flex-col justify-between transition-colors">
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                  Model Paling Diminati
+                </span>
+                <span className="font-mono text-[11px] font-medium text-emerald-700 dark:text-emerald-400 tabular-nums">
+                  {kpis.topModel.category} · {formatPriceJuta(kpis.topModelAvgPriceJuta)}
+                </span>
+              </div>
+              <div
+                className="mt-1.5 text-xl font-bold text-slate-900 dark:text-slate-100 truncate"
+                title={kpis.topModel.label}
+              >
+                {kpis.topModel.label}
+              </div>
+            </div>
+
+            <div className="mt-3 space-y-1.5">
+              <div className="h-1.5 w-full bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                <div
+                  className="h-full rounded-full transition-all duration-300"
+                  style={{
+                    width: `${Math.min(Math.max(kpis.topModelSharePct * 2.5, 8), 100)}%`,
+                    backgroundColor: CATEGORY_COLORS[kpis.topModel.category],
+                  }}
+                />
+              </div>
+              <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+                <span>{formatUnits(kpis.topModel.units)} unit</span>
+                <span>{kpis.topModelSharePct.toFixed(1)}% pangsa segmen</span>
+              </div>
+            </div>
+          </div>
+
+          {/* KPI 4: Regional Share + Circular SVG Radial Gauge */}
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-5 py-4 flex items-center justify-between gap-4 transition-colors">
+            <div className="min-w-0">
+              <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                Cakupan Wilayah Aktif
+              </div>
+              <div className="mt-1.5 font-mono text-2xl font-bold text-slate-900 dark:text-slate-100 tabular-nums">
+                {kpis.regionSharePct.toFixed(1)}%
+              </div>
+              <div className="mt-2 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                {kpis.activeProvinceCount} Provinsi · {kpis.activeCityCount} Kab/Kota
+              </div>
+            </div>
+
+            {/* Embedded Mini Radial Donut Indicator */}
+            <div className="relative w-14 h-14 shrink-0 flex items-center justify-center">
+              <svg viewBox="0 0 44 44" className="w-full h-full -rotate-90" aria-hidden="true">
+                <circle
+                  cx="22"
+                  cy="22"
+                  r="17"
+                  fill="none"
+                  className="stroke-slate-100 dark:stroke-slate-800"
+                  strokeWidth="5"
+                />
+                <circle
+                  cx="22"
+                  cy="22"
+                  r="17"
+                  fill="none"
+                  className="stroke-blue-600 dark:stroke-blue-400 transition-all duration-500"
+                  strokeWidth="5"
+                  strokeLinecap="round"
+                  strokeDasharray={2 * Math.PI * 17}
+                  strokeDashoffset={
+                    2 * Math.PI * 17 * (1 - Math.min(Math.max(kpis.regionSharePct, 0), 100) / 100)
+                  }
+                />
+              </svg>
+              <span className="absolute font-mono text-[10px] font-bold text-slate-700 dark:text-slate-300 tabular-nums">
+                {Math.round(kpis.regionSharePct)}%
+              </span>
+            </div>
+          </div>
+        </section>
+
+        {/* Focal Command Split: Category Donut & Brand/Region Explorer (Left) + Hero HeatMap (Right) */}
+        <section id="kategori-merek" className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+          <div className="lg:col-span-5 xl:col-span-4 order-2 lg:order-1">
+            <HierarchyPanel
+              regionTitle={regionTitle}
+              regionSubtitle={regionSubtitle}
+              scopedRecords={fullyScopedRecords}
+              categoryBreakdownRecords={categoryBreakdownRecords}
+              selectedCategory={selectedCategory}
+              selectedBrand={selectedBrand}
+              selectedModelId={selectedModelId}
+              selectedProvinceId={selectedProvinceId}
+              selectedCityId={selectedCityId}
+              onSelectCategory={handleCategoryChange}
+              onSelectBrand={handleBrandChange}
+              onSelectModel={handleModelChange}
+              onSelectProvince={handleSelectProvince}
+              onSelectCity={setSelectedCityId}
+            />
+          </div>
+
+          <div className="lg:col-span-7 xl:col-span-8 order-1 lg:order-2">
+            <IndonesiaMap
+              provinceSummaries={provinceSummaries}
+              citySummaries={citySummaries}
+              selectedProvinceId={selectedProvinceId}
+              selectedCityId={selectedCityId}
+              isDark={isDark}
+              onSelectProvince={handleSelectProvince}
+              onSelectCity={setSelectedCityId}
+            />
+          </div>
+        </section>
+
+        {/* 2x2 Visual Insights Grid: Price Tier Pie + Brand Pie + Quarterly Combo Curve + Island Pie */}
+        <section id="tren-kuartal">
+          <VisualInsightsSection
+            records={quarterlyScopedRecords}
+            brandBreakdownRecords={brandBreakdownRecords}
+            priceBreakdownRecords={priceBreakdownRecords}
+            activeQuarter={selectedQuarter}
+            selectedBrand={selectedBrand}
+            selectedPriceTier={selectedPriceTier}
+            selectedProvinceId={selectedProvinceId}
+            onSelectQuarter={setSelectedQuarter}
+            onSelectBrand={handleBrandChange}
+            onSelectPriceTier={setSelectedPriceTier}
+            onSelectProvince={handleSelectProvince}
+          />
+        </section>
+
+        {/* Detailed Searchable & Sortable Table */}
+        <SalesDataTable
+          records={fullyScopedRecords}
+          selectedProvinceId={selectedProvinceId}
+          selectedCityId={selectedCityId}
+          onSelectProvinceCity={handleSelectProvinceAndCity}
+          onResetFilters={handleResetAll}
+          onExportData={handleExportData}
+          onCopySpreadsheet={handleCopySpreadsheet}
+          onDownloadTemplate={handleDownloadTemplate}
+        />
+      </main>
+
+      {/* Quiet Editorial Footer */}
+      <footer className="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 mt-10 transition-colors">
+        <div className="max-w-[1440px] mx-auto px-6 py-4 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-500 dark:text-slate-400">
+          <span>Auto HeatMap · Analitik Pasar Otomotif Indonesia (MPV, SUV, Sedan)</span>
+          <span>
+            {INDONESIA_PROVINCES.length} Provinsi · {INDONESIA_CITIES.length} Kota/Kabupaten · Ekspor &amp; Template Excel / Spreadsheet (.xlsx, .ods, .csv)
+          </span>
+        </div>
+      </footer>
+    </div>
+  );
+}

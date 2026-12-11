@@ -1,0 +1,6 @@
+{
+  "name": "Nusantara Auto Analytics",
+  "description": "Dashboard analitik penjualan mobil seluruh Indonesia per provinsi dan kota berdasarkan kategori Sedan, MPV, SUV, merek, dan model.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
