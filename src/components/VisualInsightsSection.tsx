@@ -1,19 +1,20 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { motion } from 'motion/react';
 import { ArrowDownRight, ArrowUpRight } from 'lucide-react';
 import { CATEGORY_COLORS, PRICE_TIERS, formatPriceJuta } from '../data/automotiveCatalog';
-import { INDONESIA_PROVINCES } from '../data/indonesiaRegions';
+import { INDONESIA_CITIES, INDONESIA_PROVINCES } from '../data/indonesiaRegions';
 import { formatRevenueTriliun, formatUnits } from '../data/salesDataGenerator';
 import { CarCategory, PriceTier, PriceTierFilter, QuarterFilter, SalesRecord } from '../types/sales';
 import { InteractivePieChart, PieSliceItem } from './InteractivePieChart';
 import { BrandStackedBarChart } from './BrandStackedBarChart';
-import { IslandPolarChart, IslandPolarItem } from './IslandPolarChart';
+import { IslandPolarChart, IslandPolarItem, ProvincePolarItem } from './IslandPolarChart';
 import { ModelScatterBubbleChart } from './ModelScatterBubbleChart';
 
 interface VisualInsightsSectionProps {
   records: SalesRecord[];
   brandBreakdownRecords: SalesRecord[];
   priceBreakdownRecords: SalesRecord[];
+  regionalBreakdownRecords: SalesRecord[];
   activeQuarter: QuarterFilter;
   selectedBrand: string | 'ALL';
   selectedModelId: string | 'ALL';
@@ -23,7 +24,7 @@ interface VisualInsightsSectionProps {
   onSelectBrand: (brand: string | 'ALL') => void;
   onSelectModel: (modelId: string | 'ALL', brandHint?: string) => void;
   onSelectPriceTier: (tier: PriceTierFilter) => void;
-  onSelectProvince: (provinceId: string) => void;
+  onSelectProvince: (provinceId: string | null) => void;
 }
 
 type QuarterMetricMode = 'units' | 'revenue' | 'price';
@@ -37,6 +38,19 @@ const ISLAND_POLAR_PALETTE = [
   '#0284C7',
   '#E11D48',
   '#6366F1',
+];
+
+const PROVINCE_POLAR_PALETTE = [
+  '#2563EB',
+  '#0D9488',
+  '#D97706',
+  '#0284C7',
+  '#E11D48',
+  '#6366F1',
+  '#059669',
+  '#EA580C',
+  '#7C3AED',
+  '#0891B2',
 ];
 
 function buildSmoothCurvePath(points: Array<{ x: number; y: number }>): string {
@@ -57,6 +71,7 @@ export const VisualInsightsSection: React.FC<VisualInsightsSectionProps> = ({
   records,
   brandBreakdownRecords,
   priceBreakdownRecords,
+  regionalBreakdownRecords,
   activeQuarter,
   selectedBrand,
   selectedModelId,
@@ -70,6 +85,7 @@ export const VisualInsightsSection: React.FC<VisualInsightsSectionProps> = ({
 }) => {
   const [hoveredQuarter, setHoveredQuarter] = useState<'Q1' | 'Q2' | 'Q3' | 'Q4' | null>(null);
   const [quarterMetric, setQuarterMetric] = useState<QuarterMetricMode>('units');
+  const [focusedIsland, setFocusedIsland] = useState<string | null>(null);
 
   // 1. Price Tier (Indikator Harga OTR) Pie Data
   const pricePieItems: PieSliceItem[] = useMemo(() => {
@@ -202,68 +218,120 @@ export const VisualInsightsSection: React.FC<VisualInsightsSectionProps> = ({
       ? `${linePath} L ${curvePoints[curvePoints.length - 1].x} ${padTop + plotH} L ${curvePoints[0].x} ${padTop + plotH} Z`
       : '';
 
-  // 3. Island Corridor Polar Rose Data
-  const { islandPolarItems, activeIslandName } = useMemo(() => {
+  // 3. Island Corridor + Per-Province Polar Rose Data
+  const { islandPolarItems, selectedProvinceIsland } = useMemo(() => {
     const provinceMetaMap = new Map(INDONESIA_PROVINCES.map((p) => [p.id, p]));
-    const totals = new Map<
+    const cityCountByProvince = new Map<string, number>();
+    for (const c of INDONESIA_CITIES) {
+      cityCountByProvince.set(c.provinceId, (cityCountByProvince.get(c.provinceId) ?? 0) + 1);
+    }
+
+    const islandMap = new Map<
       string,
       {
         name: string;
         units: number;
         revenueMiliar: number;
-        topProvinceId: string;
-        topProvinceName: string;
-        topProvinceUnits: number;
+        yoyWeighted: number;
+        provinces: Map<
+          string,
+          {
+            provinceId: string;
+            provinceName: string;
+            units: number;
+            revenueMiliar: number;
+            yoyWeighted: number;
+          }
+        >;
       }
     >();
 
-    const provUnits = new Map<string, number>();
-    for (const r of records) {
-      provUnits.set(r.provinceId, (provUnits.get(r.provinceId) ?? 0) + r.units);
-    }
+    for (const r of regionalBreakdownRecords) {
+      const provMeta = provinceMetaMap.get(r.provinceId);
+      const islandName = provMeta?.islandGroup || 'Lainnya';
 
-    for (const r of records) {
-      const prov = provinceMetaMap.get(r.provinceId);
-      const island = prov?.islandGroup || 'Lainnya';
-      const existing = totals.get(island) ?? {
-        name: island,
-        units: 0,
-        revenueMiliar: 0,
-        topProvinceId: r.provinceId,
-        topProvinceName: r.provinceName,
-        topProvinceUnits: -1,
-      };
-      existing.units += r.units;
-      existing.revenueMiliar += r.revenueMiliar;
-      const pUnits = provUnits.get(r.provinceId) ?? 0;
-      if (pUnits > existing.topProvinceUnits) {
-        existing.topProvinceUnits = pUnits;
-        existing.topProvinceId = r.provinceId;
-        existing.topProvinceName = r.provinceName;
+      let islandEntry = islandMap.get(islandName);
+      if (!islandEntry) {
+        islandEntry = {
+          name: islandName,
+          units: 0,
+          revenueMiliar: 0,
+          yoyWeighted: 0,
+          provinces: new Map(),
+        };
+        islandMap.set(islandName, islandEntry);
       }
-      totals.set(island, existing);
+
+      islandEntry.units += r.units;
+      islandEntry.revenueMiliar += r.revenueMiliar;
+      islandEntry.yoyWeighted += r.yoyGrowth * r.units;
+
+      let provEntry = islandEntry.provinces.get(r.provinceId);
+      if (!provEntry) {
+        provEntry = {
+          provinceId: r.provinceId,
+          provinceName: r.provinceName,
+          units: 0,
+          revenueMiliar: 0,
+          yoyWeighted: 0,
+        };
+        islandEntry.provinces.set(r.provinceId, provEntry);
+      }
+      provEntry.units += r.units;
+      provEntry.revenueMiliar += r.revenueMiliar;
+      provEntry.yoyWeighted += r.yoyGrowth * r.units;
     }
 
-    const sorted = Array.from(totals.values()).sort((a, b) => b.units - a.units);
-    const items: IslandPolarItem[] = sorted.map((item, idx) => ({
-      name: item.name,
-      units: item.units,
-      revenueMiliar: item.revenueMiliar,
-      avgPriceJuta: item.units > 0 ? (item.revenueMiliar * 1000) / item.units : 0,
-      topProvinceId: item.topProvinceId,
-      topProvinceName: item.topProvinceName,
-      color: ISLAND_POLAR_PALETTE[idx % ISLAND_POLAR_PALETTE.length],
-    }));
+    const sortedIslands = Array.from(islandMap.values()).sort((a, b) => b.units - a.units);
 
-    const selectedIsland = selectedProvinceId
+    const items: IslandPolarItem[] = sortedIslands.map((island, idx) => {
+      const sortedProvs: ProvincePolarItem[] = Array.from(island.provinces.values())
+        .sort((a, b) => b.units - a.units)
+        .map((p, pIdx) => ({
+          provinceId: p.provinceId,
+          provinceName: p.provinceName,
+          units: p.units,
+          revenueMiliar: p.revenueMiliar,
+          avgPriceJuta: p.units > 0 ? (p.revenueMiliar * 1000) / p.units : 0,
+          yoy: p.units > 0 ? p.yoyWeighted / p.units : 0,
+          cityCount: cityCountByProvince.get(p.provinceId) ?? 1,
+          color: PROVINCE_POLAR_PALETTE[pIdx % PROVINCE_POLAR_PALETTE.length],
+        }));
+
+      const topProv = sortedProvs[0];
+      return {
+        name: island.name,
+        units: island.units,
+        revenueMiliar: island.revenueMiliar,
+        avgPriceJuta: island.units > 0 ? (island.revenueMiliar * 1000) / island.units : 0,
+        yoy: island.units > 0 ? island.yoyWeighted / island.units : 0,
+        topProvinceId: topProv?.provinceId ?? '',
+        topProvinceName: topProv?.provinceName ?? '-',
+        color: ISLAND_POLAR_PALETTE[idx % ISLAND_POLAR_PALETTE.length],
+        provinces: sortedProvs,
+      };
+    });
+
+    const provIsland = selectedProvinceId
       ? provinceMetaMap.get(selectedProvinceId)?.islandGroup ?? null
       : null;
 
     return {
       islandPolarItems: items,
-      activeIslandName: selectedIsland,
+      selectedProvinceIsland: provIsland,
     };
-  }, [records, selectedProvinceId]);
+  }, [regionalBreakdownRecords, selectedProvinceId]);
+
+  useEffect(() => {
+    if (selectedProvinceIsland) {
+      setFocusedIsland(selectedProvinceIsland);
+    }
+  }, [selectedProvinceIsland]);
+
+  const activeIslandDetails = useMemo(
+    () => (focusedIsland ? islandPolarItems.find((i) => i.name === focusedIsland) ?? null : null),
+    [islandPolarItems, focusedIsland]
+  );
 
   const cardMotionProps = (delay: number) => ({
     initial: { opacity: 0, y: 12 },
@@ -679,29 +747,46 @@ export const VisualInsightsSection: React.FC<VisualInsightsSectionProps> = ({
           </div>
         </motion.div>
 
-        {/* Card 4: Nightingale Rose Polar Chart (Gugus Kepulauan) */}
+        {/* Card 4: Nightingale Rose Polar Chart with Per-Province Drilldown */}
         <motion.div
           {...cardMotionProps(0.18)}
           className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 flex flex-col justify-between hover:border-slate-300 dark:hover:border-slate-700 transition-colors"
         >
-          <div className="flex items-start justify-between gap-3 mb-4">
+          <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
             <div>
               <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                Radar Polar Gugus Kepulauan
+                {activeIslandDetails
+                  ? `Detail Provinsi — ${activeIslandDetails.name}`
+                  : 'Radar Polar Gugus Kepulauan'}
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Diagram polar daya serap 6 koridor · klik untuk melompat ke provinsi utama
+                {activeIslandDetails
+                  ? `${activeIslandDetails.provinces.length} provinsi · klik provinsi untuk fokus peta & filter`
+                  : 'Klik koridor pulau (mis. Sumatera) untuk melihat rincian per provinsi'}
               </p>
             </div>
-            <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap shrink-0">
-              {islandPolarItems.length} Koridor
-            </span>
+
+            <select
+              aria-label="Pilih koridor kepulauan untuk rincian per provinsi"
+              value={focusedIsland ?? ''}
+              onChange={(e) => setFocusedIsland(e.target.value || null)}
+              className="text-xs font-medium text-slate-800 dark:text-slate-200 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md px-2.5 py-1 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 cursor-pointer shrink-0"
+            >
+              <option value="">Semua Koridor ({islandPolarItems.length})</option>
+              {islandPolarItems.map((island) => (
+                <option key={island.name} value={island.name}>
+                  {island.name} ({island.provinces.length} Prov)
+                </option>
+              ))}
+            </select>
           </div>
 
           <div className="my-auto">
             <IslandPolarChart
               items={islandPolarItems}
-              activeIslandName={activeIslandName}
+              focusedIsland={focusedIsland}
+              selectedProvinceId={selectedProvinceId}
+              onFocusIsland={setFocusedIsland}
               onSelectProvince={onSelectProvince}
             />
           </div>

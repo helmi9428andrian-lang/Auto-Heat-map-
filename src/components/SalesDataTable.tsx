@@ -179,7 +179,7 @@ export const SalesDataTable: React.FC<SalesDataTableProps> = ({
           </div>
 
           {/* Search Input */}
-          <div className="relative">
+          <div className="relative flex-1 sm:flex-initial min-w-[200px]">
             <Search className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
@@ -187,7 +187,7 @@ export const SalesDataTable: React.FC<SalesDataTableProps> = ({
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Cari provinsi, kota, merek, model..."
               aria-label="Cari data penjualan"
-              className="pl-8 pr-3 py-1.5 text-xs bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md w-56 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+              className="pl-8 pr-3 py-1.5 text-xs bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md w-full sm:w-56 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
             />
           </div>
 

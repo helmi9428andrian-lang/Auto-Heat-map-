@@ -7,6 +7,8 @@ import {
   ArrowDownRight,
   Moon,
   Sun,
+  SlidersHorizontal,
+  X,
 } from 'lucide-react';
 import { AUTOMOTIVE_MODELS, CAR_CATEGORIES, CATEGORY_COLORS, PRICE_TIERS, formatPriceJuta } from './data/automotiveCatalog';
 import { INDONESIA_CITIES, INDONESIA_PROVINCES } from './data/indonesiaRegions';
@@ -42,6 +44,7 @@ export default function App() {
 
   const [customRecords, setCustomRecords] = useState<SalesRecord[] | null>(null);
   const [uploadNotice, setUploadNotice] = useState<string | null>(null);
+  const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [isDark, setIsDark] = useState<boolean>(() => {
@@ -526,14 +529,17 @@ export default function App() {
     setSelectedCityId(null);
   };
 
+  const advancedFilterCount =
+    (selectedBrand !== 'ALL' ? 1 : 0) +
+    (selectedModelId !== 'ALL' ? 1 : 0) +
+    (selectedPriceTier !== 'ALL' ? 1 : 0) +
+    (selectedProvinceId !== null ? 1 : 0) +
+    (selectedCityId !== null ? 1 : 0);
+
   const hasActiveFilter =
     selectedCategory !== 'ALL' ||
-    selectedBrand !== 'ALL' ||
-    selectedModelId !== 'ALL' ||
     selectedQuarter !== 'ALL' ||
-    selectedPriceTier !== 'ALL' ||
-    selectedProvinceId !== null ||
-    selectedCityId !== null;
+    advancedFilterCount > 0;
 
   const handleExportData = (format: ExportFormat) => {
     const scopeSlug = selectedCityMeta?.id || selectedProvinceMeta?.id || 'indonesia';
@@ -604,12 +610,12 @@ export default function App() {
           </a>
 
           {/* Zone 2: Concise single-line nav links */}
-          <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-600 dark:text-slate-300">
+          <nav className="hidden sm:flex items-center gap-5 lg:gap-7 text-sm font-medium text-slate-600 dark:text-slate-300">
             <a
               href="#peta-nasional"
               className="hover:text-slate-900 dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
             >
-              Peta Nasional
+              Peta
             </a>
             <a
               href="#kategori-merek"
@@ -621,13 +627,13 @@ export default function App() {
               href="#tren-kuartal"
               className="hover:text-slate-900 dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
             >
-              Tren Kuartal
+              Grafik
             </a>
             <a
               href="#tabel-penjualan"
               className="hover:text-slate-900 dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
             >
-              Tabel &amp; Ekspor
+              Tabel
             </a>
           </nav>
 
@@ -667,7 +673,7 @@ export default function App() {
                 type="button"
                 onClick={() => setIsDark((prev) => !prev)}
                 aria-label={isDark ? 'Aktifkan mode terang' : 'Aktifkan mode gelap'}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1.5 h-9 px-3 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <AnimatePresence mode="wait" initial={false}>
                   {isDark ? (
@@ -680,7 +686,7 @@ export default function App() {
                       className="inline-flex items-center gap-1.5"
                     >
                       <Sun className="w-3.5 h-3.5 text-amber-400" />
-                      <span>Mode Terang</span>
+                      <span>Terang</span>
                     </motion.span>
                   ) : (
                     <motion.span
@@ -692,7 +698,7 @@ export default function App() {
                       className="inline-flex items-center gap-1.5"
                     >
                       <Moon className="w-3.5 h-3.5 text-slate-600" />
-                      <span>Mode Gelap</span>
+                      <span>Gelap</span>
                     </motion.span>
                   )}
                 </AnimatePresence>
@@ -701,7 +707,7 @@ export default function App() {
               <ExportFormatMenu
                 mode="template"
                 variant="secondary"
-                label="Unduh Template"
+                label="Template"
                 onSelectFormat={handleDownloadTemplate}
                 align="right"
               />
@@ -717,10 +723,11 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                aria-label="Impor file Excel atau Spreadsheet"
+                className="inline-flex items-center gap-1.5 h-9 px-3 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Upload className="w-3.5 h-3.5 text-slate-600 dark:text-slate-400" />
-                <span>Impor Excel / Spreadsheet</span>
+                <span>Impor Data</span>
               </button>
 
               {customRecords && (
@@ -731,21 +738,10 @@ export default function App() {
                     setUploadNotice(null);
                     handleResetAll();
                   }}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 hover:bg-amber-100 dark:hover:bg-amber-900/60 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 h-9 px-3 text-xs font-medium text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 hover:bg-amber-100 dark:hover:bg-amber-900/60 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Pakai Data Simulasi</span>
-                </button>
-              )}
-
-              {hasActiveFilter && (
-                <button
-                  type="button"
-                  onClick={handleResetAll}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Reset Filter</span>
+                  <span>Data Simulasi</span>
                 </button>
               )}
             </div>
@@ -772,179 +768,287 @@ export default function App() {
             )}
           </AnimatePresence>
 
-          {/* Interactive Filter Toolbar */}
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 flex flex-wrap items-center gap-3 transition-colors">
-            {/* Segmented Category Filter with sliding spring indicator */}
-            <div className="flex items-center p-1 bg-slate-100 dark:bg-slate-800 rounded-lg border border-slate-200/80 dark:border-slate-700">
-              <button
-                type="button"
-                onClick={() => handleCategoryChange('ALL')}
-                className={`relative px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  selectedCategory === 'ALL'
-                    ? 'text-slate-900 dark:text-slate-100'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-                }`}
-              >
-                {selectedCategory === 'ALL' && (
-                  <motion.span
-                    layoutId="category-pill-bg"
-                    transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                    className="absolute inset-0 bg-white dark:bg-slate-900 rounded-md shadow-xs"
-                  />
-                )}
-                <span className="relative z-10">Semua Kategori</span>
-              </button>
-              {CAR_CATEGORIES.map((cat) => (
+          {/* Simplified, Device-Consistent Filter Bar */}
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3 sm:p-3.5 space-y-3 transition-colors">
+            {/* Primary Row: Always Identical Structure Across Devices */}
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              {/* Segmented Category Filter */}
+              <div className="flex items-center p-1 bg-slate-100 dark:bg-slate-800 rounded-lg border border-slate-200/80 dark:border-slate-700 overflow-x-auto max-w-full">
                 <button
-                  key={cat.id}
                   type="button"
-                  onClick={() => handleCategoryChange(cat.id)}
-                  className={`relative px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    selectedCategory === cat.id
-                      ? 'text-blue-700 dark:text-blue-400 font-semibold'
+                  onClick={() => handleCategoryChange('ALL')}
+                  className={`relative px-2.5 sm:px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    selectedCategory === 'ALL'
+                      ? 'text-slate-900 dark:text-slate-100'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                   }`}
                 >
-                  {selectedCategory === cat.id && (
+                  {selectedCategory === 'ALL' && (
                     <motion.span
                       layoutId="category-pill-bg"
                       transition={{ type: 'spring', stiffness: 420, damping: 32 }}
                       className="absolute inset-0 bg-white dark:bg-slate-900 rounded-md shadow-xs"
                     />
                   )}
-                  <span className="relative z-10">{cat.label}</span>
+                  <span className="relative z-10">Semua</span>
                 </button>
-              ))}
-            </div>
-
-            <div className="h-6 w-px bg-slate-200 dark:bg-slate-700 hidden sm:block" aria-hidden="true" />
-
-            {/* Brand Selector */}
-            <div className="flex items-center gap-2">
-              <label htmlFor="brand-filter" className="text-xs font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap">
-                Merek
-              </label>
-              <select
-                id="brand-filter"
-                value={selectedBrand}
-                onChange={(e) => handleBrandChange(e.target.value)}
-                className="text-xs font-medium text-slate-800 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 cursor-pointer"
-              >
-                <option value="ALL">Semua Merek ({availableBrands.length})</option>
-                {availableBrands.map((b) => (
-                  <option key={b} value={b}>
-                    {b}
-                  </option>
+                {CAR_CATEGORIES.map((cat) => (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => handleCategoryChange(cat.id)}
+                    className={`relative px-2.5 sm:px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      selectedCategory === cat.id
+                        ? 'text-blue-700 dark:text-blue-400 font-semibold'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                    }`}
+                  >
+                    {selectedCategory === cat.id && (
+                      <motion.span
+                        layoutId="category-pill-bg"
+                        transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                        className="absolute inset-0 bg-white dark:bg-slate-900 rounded-md shadow-xs"
+                      />
+                    )}
+                    <span className="relative z-10">{cat.label}</span>
+                  </button>
                 ))}
-              </select>
-            </div>
+              </div>
 
-            {/* Model Selector */}
-            <div className="flex items-center gap-2">
-              <label htmlFor="model-filter" className="text-xs font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap">
-                Model
-              </label>
-              <select
-                id="model-filter"
-                value={selectedModelId}
-                onChange={(e) => handleModelChange(e.target.value)}
-                className="text-xs font-medium text-slate-800 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md px-2.5 py-1.5 max-w-[175px] focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 cursor-pointer"
-              >
-                <option value="ALL">Semua Model ({availableModels.length})</option>
-                {availableModels.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.brand} {m.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* Price Tier Selector (Indikator Harga OTR) */}
-            <div className="flex items-center gap-2">
-              <label htmlFor="price-filter" className="text-xs font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap">
-                Harga OTR
-              </label>
-              <select
-                id="price-filter"
-                value={selectedPriceTier}
-                onChange={(e) => setSelectedPriceTier(e.target.value as PriceTierFilter)}
-                className="text-xs font-medium text-slate-800 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md px-2.5 py-1.5 max-w-[185px] focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 cursor-pointer"
-              >
-                <option value="ALL">Semua Harga OTR</option>
-                {PRICE_TIERS.map((tier) => (
-                  <option key={tier.id} value={tier.id}>
-                    {tier.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* Province Quick Selector */}
-            <div className="flex items-center gap-2">
-              <label htmlFor="province-filter" className="text-xs font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap">
-                Provinsi
-              </label>
-              <select
-                id="province-filter"
-                value={selectedProvinceId ?? ''}
-                onChange={(e) => handleSelectProvince(e.target.value || null)}
-                className="text-xs font-medium text-slate-800 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md px-2.5 py-1.5 max-w-[180px] focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 cursor-pointer"
-              >
-                <option value="">Seluruh Indonesia ({INDONESIA_PROVINCES.length})</option>
-                {INDONESIA_PROVINCES.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* City Quick Selector */}
-            {selectedProvinceId && (
-              <div className="flex items-center gap-2">
-                <label htmlFor="city-filter" className="text-xs font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap">
-                  Kota/Kab
-                </label>
-                <select
-                  id="city-filter"
-                  value={selectedCityId ?? ''}
-                  onChange={(e) => setSelectedCityId(e.target.value || null)}
-                  className="text-xs font-medium text-slate-800 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md px-2.5 py-1.5 max-w-[185px] focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 cursor-pointer"
-                >
-                  <option value="">Semua Kab/Kota ({provinceCities.length})</option>
-                  {provinceCities.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
+              {/* Quarter + Advanced Filter Toggle + Reset */}
+              <div className="flex flex-wrap items-center gap-2 ml-auto">
+                <div className="flex items-center p-1 bg-slate-100 dark:bg-slate-800 rounded-lg border border-slate-200/80 dark:border-slate-700">
+                  {(['ALL', 'Q1', 'Q2', 'Q3', 'Q4'] as QuarterFilter[]).map((q) => (
+                    <button
+                      key={q}
+                      type="button"
+                      onClick={() => setSelectedQuarter(q)}
+                      className={`relative px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                        selectedQuarter === q
+                          ? 'text-slate-900 dark:text-slate-100 font-semibold'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                      }`}
+                    >
+                      {selectedQuarter === q && (
+                        <motion.span
+                          layoutId="quarter-pill-bg"
+                          transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                          className="absolute inset-0 bg-white dark:bg-slate-900 rounded-md shadow-xs"
+                        />
+                      )}
+                      <span className="relative z-10">{q === 'ALL' ? '2026' : q}</span>
+                    </button>
                   ))}
-                </select>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setShowAdvancedFilters((prev) => !prev)}
+                  aria-expanded={showAdvancedFilters}
+                  className={`inline-flex items-center gap-1.5 h-8 px-3 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    showAdvancedFilters || advancedFilterCount > 0
+                      ? 'bg-blue-50 dark:bg-blue-950/60 border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300'
+                      : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700'
+                  }`}
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5" />
+                  <span>Filter{advancedFilterCount > 0 ? ` (${advancedFilterCount})` : ''}</span>
+                </button>
+
+                {hasActiveFilter && (
+                  <button
+                    type="button"
+                    onClick={handleResetAll}
+                    className="inline-flex items-center gap-1 h-8 px-2.5 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Reset</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Active Advanced Filter Dismiss Strip (Visible when advanced filters are active) */}
+            {advancedFilterCount > 0 && (
+              <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
+                <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                  Filter aktif:
+                </span>
+                {selectedBrand !== 'ALL' && (
+                  <button
+                    type="button"
+                    onClick={() => handleBrandChange('ALL')}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer transition-colors"
+                  >
+                    <span>Merek: {selectedBrand}</span>
+                    <X className="w-3 h-3 text-slate-500" />
+                  </button>
+                )}
+                {selectedModelId !== 'ALL' && (
+                  <button
+                    type="button"
+                    onClick={() => handleModelChange('ALL')}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer transition-colors"
+                  >
+                    <span>
+                      Model:{' '}
+                      {availableModels.find((m) => m.id === selectedModelId)?.name ??
+                        selectedModelId}
+                    </span>
+                    <X className="w-3 h-3 text-slate-500" />
+                  </button>
+                )}
+                {selectedPriceTier !== 'ALL' && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedPriceTier('ALL')}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer transition-colors"
+                  >
+                    <span>
+                      Harga:{' '}
+                      {PRICE_TIERS.find((t) => t.id === selectedPriceTier)?.shortLabel ??
+                        selectedPriceTier}
+                    </span>
+                    <X className="w-3 h-3 text-slate-500" />
+                  </button>
+                )}
+                {selectedProvinceMeta && (
+                  <button
+                    type="button"
+                    onClick={() => handleSelectProvince(null)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer transition-colors"
+                  >
+                    <span>Provinsi: {selectedProvinceMeta.name}</span>
+                    <X className="w-3 h-3 text-slate-500" />
+                  </button>
+                )}
+                {selectedCityMeta && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedCityId(null)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer transition-colors"
+                  >
+                    <span>Kota/Kab: {selectedCityMeta.name}</span>
+                    <X className="w-3 h-3 text-slate-500" />
+                  </button>
+                )}
               </div>
             )}
 
-            {/* Quarter Filter with sliding spring indicator */}
-            <div className="ml-auto flex items-center p-1 bg-slate-100 dark:bg-slate-800 rounded-lg border border-slate-200/80 dark:border-slate-700">
-              {(['ALL', 'Q1', 'Q2', 'Q3', 'Q4'] as QuarterFilter[]).map((q) => (
-                <button
-                  key={q}
-                  type="button"
-                  onClick={() => setSelectedQuarter(q)}
-                  className={`relative px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    selectedQuarter === q
-                      ? 'text-slate-900 dark:text-slate-100 font-semibold'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-                  }`}
+            {/* Collapsible Uniform 5-Column Advanced Filter Drawer */}
+            <AnimatePresence initial={false}>
+              {showAdvancedFilters && (
+                <motion.div
+                  initial={{ height: 0, opacity: 0 }}
+                  animate={{ height: 'auto', opacity: 1 }}
+                  exit={{ height: 0, opacity: 0 }}
+                  transition={{ duration: 0.2 }}
+                  className="overflow-hidden"
                 >
-                  {selectedQuarter === q && (
-                    <motion.span
-                      layoutId="quarter-pill-bg"
-                      transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                      className="absolute inset-0 bg-white dark:bg-slate-900 rounded-md shadow-xs"
-                    />
-                  )}
-                  <span className="relative z-10">{q === 'ALL' ? '2026' : q}</span>
-                </button>
-              ))}
-            </div>
+                  <div className="pt-3 border-t border-slate-100 dark:border-slate-800 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                    <div className="space-y-1">
+                      <label htmlFor="brand-filter" className="block text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                        Merek
+                      </label>
+                      <select
+                        id="brand-filter"
+                        value={selectedBrand}
+                        onChange={(e) => handleBrandChange(e.target.value)}
+                        className="w-full h-9 text-xs font-medium text-slate-800 dark:text-slate-200 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 cursor-pointer"
+                      >
+                        <option value="ALL">Semua Merek ({availableBrands.length})</option>
+                        {availableBrands.map((b) => (
+                          <option key={b} value={b}>
+                            {b}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label htmlFor="model-filter" className="block text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                        Model
+                      </label>
+                      <select
+                        id="model-filter"
+                        value={selectedModelId}
+                        onChange={(e) => handleModelChange(e.target.value)}
+                        className="w-full h-9 text-xs font-medium text-slate-800 dark:text-slate-200 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 cursor-pointer"
+                      >
+                        <option value="ALL">Semua Model ({availableModels.length})</option>
+                        {availableModels.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.brand} {m.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label htmlFor="price-filter" className="block text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                        Harga OTR
+                      </label>
+                      <select
+                        id="price-filter"
+                        value={selectedPriceTier}
+                        onChange={(e) => setSelectedPriceTier(e.target.value as PriceTierFilter)}
+                        className="w-full h-9 text-xs font-medium text-slate-800 dark:text-slate-200 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 cursor-pointer"
+                      >
+                        <option value="ALL">Semua Harga OTR</option>
+                        {PRICE_TIERS.map((tier) => (
+                          <option key={tier.id} value={tier.id}>
+                            {tier.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label htmlFor="province-filter" className="block text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                        Provinsi
+                      </label>
+                      <select
+                        id="province-filter"
+                        value={selectedProvinceId ?? ''}
+                        onChange={(e) => handleSelectProvince(e.target.value || null)}
+                        className="w-full h-9 text-xs font-medium text-slate-800 dark:text-slate-200 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 cursor-pointer"
+                      >
+                        <option value="">Seluruh Indonesia ({INDONESIA_PROVINCES.length})</option>
+                        {INDONESIA_PROVINCES.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label htmlFor="city-filter" className="block text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                        Kota / Kabupaten
+                      </label>
+                      <select
+                        id="city-filter"
+                        value={selectedCityId ?? ''}
+                        disabled={!selectedProvinceId}
+                        onChange={(e) => setSelectedCityId(e.target.value || null)}
+                        className="w-full h-9 text-xs font-medium text-slate-800 dark:text-slate-200 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        <option value="">
+                          {selectedProvinceId
+                            ? `Semua Kab/Kota (${provinceCities.length})`
+                            : 'Pilih provinsi dahulu'}
+                        </option>
+                        {provinceCities.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
         </section>
 
@@ -1168,9 +1272,21 @@ export default function App() {
           </motion.div>
         </section>
 
-        {/* Focal Command Split: Category Donut & Brand/Region Explorer (Left) + Hero HeatMap (Right) */}
+        {/* Consistent Focal Split Across All Devices: Hero HeatMap First + Category & Brand Explorer */}
         <section id="kategori-merek" className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-          <div className="lg:col-span-5 xl:col-span-4 order-2 lg:order-1">
+          <div className="lg:col-span-7 xl:col-span-8">
+            <IndonesiaMap
+              provinceSummaries={provinceSummaries}
+              citySummaries={citySummaries}
+              selectedProvinceId={selectedProvinceId}
+              selectedCityId={selectedCityId}
+              isDark={isDark}
+              onSelectProvince={handleSelectProvince}
+              onSelectCity={setSelectedCityId}
+            />
+          </div>
+
+          <div className="lg:col-span-5 xl:col-span-4">
             <HierarchyPanel
               regionTitle={regionTitle}
               regionSubtitle={regionSubtitle}
@@ -1188,18 +1304,6 @@ export default function App() {
               onSelectCity={setSelectedCityId}
             />
           </div>
-
-          <div className="lg:col-span-7 xl:col-span-8 order-1 lg:order-2">
-            <IndonesiaMap
-              provinceSummaries={provinceSummaries}
-              citySummaries={citySummaries}
-              selectedProvinceId={selectedProvinceId}
-              selectedCityId={selectedCityId}
-              isDark={isDark}
-              onSelectProvince={handleSelectProvince}
-              onSelectCity={setSelectedCityId}
-            />
-          </div>
         </section>
 
         {/* Diverse Visual Insights Grid + Model Price vs Volume Scatter */}
@@ -1208,6 +1312,7 @@ export default function App() {
             records={quarterlyScopedRecords}
             brandBreakdownRecords={brandBreakdownRecords}
             priceBreakdownRecords={priceBreakdownRecords}
+            regionalBreakdownRecords={mapScopedRecords}
             activeQuarter={selectedQuarter}
             selectedBrand={selectedBrand}
             selectedModelId={selectedModelId}

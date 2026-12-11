@@ -301,7 +301,7 @@ export const IndonesiaMap: React.FC<IndonesiaMapProps> = ({
     ? provinceSummaries.get(selectedProvinceId)
     : undefined;
 
-  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!containerRef.current) return;
     const rect = containerRef.current.getBoundingClientRect();
     setPointerPos({
@@ -325,8 +325,8 @@ export const IndonesiaMap: React.FC<IndonesiaMapProps> = ({
     }
   };
 
-  const handlePointerDown = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return;
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
     dragStartRef.current = {
       clientX: e.clientX,
       clientY: e.clientY,
@@ -510,11 +510,12 @@ export const IndonesiaMap: React.FC<IndonesiaMapProps> = ({
       {/* Interactive Map Canvas */}
       <div
         ref={containerRef}
-        onMouseDown={handlePointerDown}
-        onMouseMove={handleMouseMove}
-        onMouseUp={handlePointerUp}
-        onMouseLeave={handlePointerUp}
-        className={`relative flex-1 min-h-[400px] lg:min-h-[480px] bg-gradient-to-b from-sky-50/40 via-slate-50 to-slate-100/60 dark:from-slate-900 dark:via-slate-950 dark:to-slate-900 select-none overflow-hidden ${
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
+        onPointerLeave={handlePointerUp}
+        className={`relative flex-1 min-h-[360px] sm:min-h-[420px] lg:min-h-[480px] touch-pan-y bg-gradient-to-b from-sky-50/40 via-slate-50 to-slate-100/60 dark:from-slate-900 dark:via-slate-950 dark:to-slate-900 select-none overflow-hidden ${
           isDragging ? 'cursor-grabbing' : selectedProvinceId || manualZoomMultiplier > 1.05 ? 'cursor-grab' : 'cursor-default'
         }`}
       >
